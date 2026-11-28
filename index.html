@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v694-1795988400"/>
+  <meta name="app-version" content="v695-1795993200"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16311,14 +16311,21 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
             if (sortCol) return sortedList.map((t, i) => <TaskCard key={t.id} task={t} num={i + 1} onDelete={onDelete} onToggle={onToggle} onEdit={onEdit} onSaveComment={onSaveComment} onPin={onPin} colWidths={colWidths} settings={settings} />);
             const remaining = new Set(sortedList.map(t => t.id));
             const take = pred => { const out = []; sortedList.forEach(t => { if (remaining.has(t.id) && pred(t)) { out.push(t); remaining.delete(t.id); } }); return out; };
+            // Ordre de calcul = ordre de priorité (le dernier, "quick", capte tout le reste).
+            const lPinned = take(t => t.pinned);
+            const lLong   = take(t => ["Analyse", "Réunion"].includes(t.type));
+            const lSuivi  = take(t => t.type === "Suivi");
+            const lReport = take(t => t.type === "Reporting");
+            const lQuick  = take(() => true);
+            // Ordre d'affichage voulu : Épinglées, Rapides, Analyses & réunions, Suivis, Reporting.
             const TYPE_BLOCKS = [
-              { key: "pinned", icon: "📌", label: "Épinglées",           pred: t => t.pinned },
-              { key: "long",   icon: "◎",  label: "Analyses & réunions", pred: t => ["Analyse", "Réunion"].includes(t.type) },
-              { key: "suivi",  icon: "◈",  label: "Suivis",              pred: t => t.type === "Suivi" },
-              { key: "report", icon: "≡",  label: "Reporting",           pred: t => t.type === "Reporting" },
-              { key: "quick",  icon: "⚡",  label: "Tâches rapides",      pred: () => true },
+              { key: "pinned", icon: "📌", label: "Épinglées",           list: lPinned },
+              { key: "quick",  icon: "⚡",  label: "Tâches rapides",      list: lQuick },
+              { key: "long",   icon: "◎",  label: "Analyses & réunions", list: lLong },
+              { key: "suivi",  icon: "◈",  label: "Suivis",              list: lSuivi },
+              { key: "report", icon: "≡",  label: "Reporting",           list: lReport },
             ];
-            const blocks = TYPE_BLOCKS.map(b => ({ ...b, list: take(b.pred) })).filter(b => b.list.length > 0);
+            const blocks = TYPE_BLOCKS.filter(b => b.list.length > 0);
             const result = [];
             let n = 0;
             blocks.forEach((b, bi) => {
@@ -19594,7 +19601,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.694{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.695{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
