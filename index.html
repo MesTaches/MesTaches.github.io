@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v695-1795993200"/>
+  <meta name="app-version" content="v696-1795996800"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2231,7 +2231,7 @@ const DEFAULT_SETTINGS = {
     { id: "done",       name: "Fait",       bg: "#D1FAE5", color: "#065F46" },
   ],
   hiddenTabs: [],
-  groqKey: "",
+  claudeKey: "",
   labels: [
     { id: "lbl1", name: "Contentieux", color: "#C0392B", bg: "#FDEDEC" },
     { id: "lbl2", name: "Power BI",    color: "#2980B9", bg: "#EBF5FB" },
@@ -2252,7 +2252,7 @@ const DEFAULT_SETTINGS = {
 function loadSettings() {
   try {
     const s = localStorage.getItem(SETTINGS_KEY);
-    if (!s) { const b = localStorage.getItem(SETTINGS_KEY + "_backup"); if (b) { try { const p = JSON.parse(b); return { categories: p.categories || DEFAULT_SETTINGS.categories, types: p.types || DEFAULT_SETTINGS.types, statuses: p.statuses || DEFAULT_SETTINGS.statuses, hiddenTabs: (p.hiddenTabs || []).filter(id => id !== "kanban"), labels: p.labels || DEFAULT_SETTINGS.labels, groqKey: (p.groqKey || "").trim(), showAiDebug: p.showAiDebug || false }; } catch {} } return DEFAULT_SETTINGS; }
+    if (!s) { const b = localStorage.getItem(SETTINGS_KEY + "_backup"); if (b) { try { const p = JSON.parse(b); return { categories: p.categories || DEFAULT_SETTINGS.categories, types: p.types || DEFAULT_SETTINGS.types, statuses: p.statuses || DEFAULT_SETTINGS.statuses, hiddenTabs: (p.hiddenTabs || []).filter(id => id !== "kanban"), labels: p.labels || DEFAULT_SETTINGS.labels, claudeKey: (p.claudeKey || "").trim(), showAiDebug: p.showAiDebug || false }; } catch {} } return DEFAULT_SETTINGS; }
     const parsed = JSON.parse(s);
     const mergedLabels = DEFAULT_SETTINGS.labels.map(def => {
       const existing = (parsed.labels||[]).find(l => l.id === def.id);
@@ -2265,7 +2265,7 @@ function loadSettings() {
       statuses: parsed.statuses || DEFAULT_SETTINGS.statuses,
       hiddenTabs: (parsed.hiddenTabs || []).filter(id => id !== "kanban"),
       labels: [...mergedLabels, ...extraLabels],
-      groqKey: (parsed.groqKey || "").trim(),
+      claudeKey: (parsed.claudeKey || "").trim(),
       suiviTypes: parsed.suiviTypes || DEFAULT_SETTINGS.suiviTypes,
       meetingCategories: parsed.meetingCategories || DEFAULT_SETTINGS.meetingCategories,
     };
@@ -2273,9 +2273,37 @@ function loadSettings() {
 }
 function saveSettings(s) {
   try {
-    const clean = { ...s, groqKey: (s.groqKey || "").trim() };
+    const clean = { ...s, claudeKey: (s.claudeKey || "").trim() };
     appDbSet("settings", clean);
   } catch {}
+}
+
+/* ─── ASSISTANT IA (Claude) ───
+   Toutes les fonctions "IA" de l'app (saisie tâche en langage naturel, suggestion
+   catégorie/type/priorité, reformulation des notes, résumés, analyse de fichiers
+   échéancier) passent par cette fonction. Appel direct navigateur -> API Anthropic,
+   nécessite le header anthropic-dangerous-direct-browser-access (clé stockée
+   uniquement en local, jamais commitée). */
+const CLAUDE_MODEL = "claude-haiku-5-5";
+async function claudeChat(apiKey, systemPrompt, userText, maxTokens) {
+  return fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2026-10-21",
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL,
+      max_tokens: maxTokens || 1024,
+      system: systemPrompt,
+      messages: [{ role: "user", content: userText }],
+    }),
+  });
+}
+function claudeText(data) {
+  return (data && data.content && data.content[0] && data.content[0].text || "").trim();
 }
 
 /* ─── PRIORITY ─── */
@@ -2517,7 +2545,7 @@ function BulletMenu({ onInsert }) {
 /* ─── RICH TEXT AREA (4: checklist + text color) ─── */
 
 /* ── IA inline correction button for RichTextArea ── */
-function RichTextAiBtn({ editorRef, groqKey, onChange }) {
+function RichTextAiBtn({ editorRef, claudeKey, onChange }) {
   const [loading, setLoading] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef(null);
@@ -2542,18 +2570,9 @@ function RichTextAiBtn({ editorRef, groqKey, onChange }) {
     if (!txt) return;
     setLoading(true);
     try {
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${groqKey}` },
-        body: JSON.stringify({ model: "llama-3.3-70b-versatile", max_tokens: 1024, temperature: 0.3,
-          messages: [
-            { role: "system", content: "Tu es un assistant de rédaction. Réponds uniquement avec le texte demandé, sans explication." },
-            { role: "user", content: `${prompt}\n\nTexte:\n${txt}` }
-          ]
-        })
-      });
+      const resp = await claudeChat(claudeKey, "Tu es un assistant de rédaction. Réponds uniquement avec le texte demandé, sans explication.", `${prompt}\n\nTexte:\n${txt}`, 1024);
       const data = await resp.json();
-      const result = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      const result = claudeText(data);
       if (result && editorRef.current) {
         editorRef.current.innerHTML = result;
         onChange(result);
@@ -2588,7 +2607,7 @@ function RichTextAiBtn({ editorRef, groqKey, onChange }) {
   );
 }
 
-function RichTextArea({ value, onChange, placeholder, rows = 5, showAi = false, groqKey = "" }) {
+function RichTextArea({ value, onChange, placeholder, rows = 5, showAi = false, claudeKey = "" }) {
   const ref = useRef(null);
   const wrapRef = useRef(null);
   const [selImg, setSelImg] = useState(null);
@@ -2758,8 +2777,8 @@ function RichTextArea({ value, onChange, placeholder, rows = 5, showAi = false, 
           style={{ border: "1px solid #E0E0E0", background: "white", borderRadius: 4, padding: "2px 7px", fontSize: 11, cursor: "pointer", fontFamily: "'DM Mono',monospace", color: "#555", lineHeight: 1.5 }}>↩ Annuler</button>
         <button type="button" onMouseDown={(e) => { e.preventDefault(); ref.current.focus(); document.execCommand("insertHTML", false, "<hr style='border:none;border-top:2px solid #ECEAE5;margin:12px 0;'/>"); onChange(ref.current.innerHTML); }} title="Séparateur"
           style={{ border: "1px solid #E0E0E0", background: "white", borderRadius: 4, padding: "2px 7px", fontSize: 11, cursor: "pointer", fontFamily: "'DM Mono',monospace", color: "#555", lineHeight: 1.5 }}>— Sépar.</button>
-        {showAi && groqKey && (
-          <RichTextAiBtn editorRef={ref} groqKey={groqKey} onChange={onChange} />
+        {showAi && claudeKey && (
+          <RichTextAiBtn editorRef={ref} claudeKey={claudeKey} onChange={onChange} />
         )}
       </div>
       <div ref={ref} contentEditable suppressContentEditableWarning
@@ -2874,21 +2893,10 @@ function AIAssistant({ text, onApply, onClose, settings }) {
       return;
     }
     try {
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${(settings && settings.groqKey) || ""}`,
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          max_tokens: 1000,
-          messages: [{ role: "user", content: prompts[mode] }],
-        }),
-      });
+      const resp = await claudeChat((settings && settings.claudeKey) || "", "Réponds uniquement avec le texte demandé, sans commentaire ni explication.", prompts[mode], 1000);
       if (!resp.ok) { const err = await resp.json().catch(() => ({})); setResult(`Erreur API (${resp.status}) : ${err?.error?.message || "inconnue"}`); setLoading(false); return; }
       const data = await resp.json();
-      setResult((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "Erreur : réponse vide.");
+      setResult(claudeText(data) || "Erreur : réponse vide.");
     } catch (e) { setResult(`Erreur de connexion : ${e.message}`); }
     setLoading(false);
   };
@@ -3121,8 +3129,8 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings }) {
 
   // ─── Auto-suggestion IA depuis le titre (catégorie, type, priorité) ───
   const aiSuggestFromTitle = async () => {
-    const groqKey = (settings && settings.groqKey || "").trim();
-    if (!groqKey) { alert("Configure ta clé Groq dans Paramètres pour utiliser la suggestion IA."); return; }
+    const claudeKey = (settings && settings.claudeKey || "").trim();
+    if (!claudeKey) { alert("Configure ta clé Claude dans Paramètres pour utiliser la suggestion IA."); return; }
     const title = (d.title || "").trim();
     if (!title) return;
     setAiSuggesting(true);
@@ -3137,20 +3145,10 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings }) {
         + "- category = une valeur exacte de la liste ou \"\" si aucune ne convient\n"
         + "- type = une valeur exacte de la liste ou \"\" si aucune ne convient\n"
         + "- priority = \"urgente\" | \"haute\" | \"normale\" | \"basse\" selon l'urgence apparente du titre.";
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + groqKey },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          temperature: 0.1,
-          max_tokens: 200,
-          response_format: { type: "json_object" },
-          messages: [{ role: "system", content: sys }, { role: "user", content: usr }]
-        })
-      });
+      const resp = await claudeChat(claudeKey, sys, usr, 200);
       if (!resp.ok) throw new Error("HTTP "+resp.status);
       const data = await resp.json();
-      const content = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      const content = claudeText(data);
       let parsed = null;
       try { parsed = JSON.parse(content); } catch(e) {
         const m = content.match(/\{[\s\S]*\}/);
@@ -3226,7 +3224,7 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings }) {
 
           <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 12 }}>
             <input value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} placeholder="Titre de la tâche…" autoFocus style={{ ...S.input, fontSize: 10, flex: 1, marginBottom: 0 }} />
-            {settings && settings.groqKey && (
+            {settings && settings.claudeKey && (
               <button type="button" onClick={aiSuggestFromTitle} disabled={aiSuggesting || !d.title.trim()}
                 title="Suggérer catégorie / type / priorité depuis le titre"
                 style={{ border: "1px solid #102A63", background: aiSuggesting ? "#EEF4FF" : "white", borderRadius: 6, padding: "5px 10px", fontSize: 11, cursor: aiSuggesting || !d.title.trim() ? "not-allowed" : "pointer", fontFamily: "'DM Mono',monospace", color: "#102A63", fontWeight: 700, opacity: !d.title.trim() ? 0.4 : 1, flexShrink: 0 }}>
@@ -5084,8 +5082,8 @@ function MeetingPanel({ reunion, onSave, onOpenSettings, onDelete, onAddTask, se
 
   // ─── Résumé IA de la réunion ───
   var runAiSummary = function() {
-    var groqKey = (settings && settings.groqKey || "").trim();
-    if (!groqKey) { alert("Configure ta clé Groq dans Paramètres pour utiliser le résumé IA."); return; }
+    var claudeKey = (settings && settings.claudeKey || "").trim();
+    if (!claudeKey) { alert("Configure ta clé Claude dans Paramètres pour utiliser le résumé IA."); return; }
     // Extrait du texte brut depuis le contenu HTML
     var tmp = document.createElement("div");
     tmp.innerHTML = reunion.content || "";
@@ -5100,17 +5098,8 @@ function MeetingPanel({ reunion, onSave, onOpenSettings, onDelete, onAddTask, se
       + "3. <h3>❓ Points en suspens</h3> — questions ou sujets reportés\n"
       + "4. <h3>📌 Informations clés</h3> — chiffres, noms, dates importants\n\n"
       + "Contenu de la réunion :\n" + plain;
-    fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + groqKey },
-      body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        temperature: 0.2,
-        max_tokens: 1800,
-        messages: [{ role: "system", content: sys }, { role: "user", content: usr }]
-      })
-    }).then(function(r){ return r.json(); }).then(function(data){
-      var html = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+    claudeChat(claudeKey, sys, usr, 1800).then(function(r){ return r.json(); }).then(function(data){
+      var html = claudeText(data);
       // Nettoie un éventuel markdown qui se serait glissé
       html = html.replace(/^```html?\s*/i, "").replace(/```$/i, "").trim();
       setAiSummary({ loading: false, error: null, html: html });
@@ -5197,7 +5186,7 @@ function MeetingPanel({ reunion, onSave, onOpenSettings, onDelete, onAddTask, se
           <button onClick={openQuickTask} title="Créer une tâche (depuis la sélection si présente)"
             style={{border:"1px solid #E0E0E0",background:"white",borderRadius:6,padding:"4px 10px",cursor:"pointer",fontSize:12,color:"#102A63",fontFamily:_DM,flexShrink:0,fontWeight:700}}>+ Tâche</button>
         )}
-        {settings && settings.groqKey && (
+        {settings && settings.claudeKey && (
           <button onClick={runAiSummary} disabled={aiSummary && aiSummary.loading} title="Résumer la réunion avec l'IA (décisions, actions, points en suspens)"
             style={{border:"1px solid #102A63",background:aiSummary && aiSummary.loading ? "#EEF4FF" : "white",borderRadius:6,padding:"4px 10px",cursor:aiSummary && aiSummary.loading?"wait":"pointer",fontSize:12,color:"#102A63",fontFamily:_DM,flexShrink:0,fontWeight:700}}>
             {aiSummary && aiSummary.loading ? "⟳ IA…" : "✨ Résumer"}
@@ -8357,7 +8346,7 @@ function StorageView() {
 }
 
 function SettingsView({ settings, onSave }) {
-  const initialState = React.useMemo(() => JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, ...settings, hiddenTabs: settings.hiddenTabs || [], labels: settings.labels || DEFAULT_SETTINGS.labels, groqKey: settings.groqKey || "" })), []);
+  const initialState = React.useMemo(() => JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, ...settings, hiddenTabs: settings.hiddenTabs || [], labels: settings.labels || DEFAULT_SETTINGS.labels, claudeKey: settings.claudeKey || "" })), []);
   const [s, setS] = useState(initialState);
   const [tab, setTab] = useState("general");
   const isDirty = React.useMemo(() => JSON.stringify(s) !== JSON.stringify(initialState), [s, initialState]);
@@ -8515,15 +8504,15 @@ function SettingsView({ settings, onSave }) {
             <div style={{ background: "#FAFAF8", border: "1px solid #ECEAE5", borderRadius: 12, padding: "16px 18px" }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom: 12 }}>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: _FL, color: "#1A1A1A" }}>🤖 Assistant IA (Groq)</div>
-                  <div style={{ fontSize: 11, color: "#888", fontFamily: _FL, marginTop: 2 }}>Clé gratuite sur <strong>console.groq.com</strong> — stockée localement</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: _FL, color: "#1A1A1A" }}>🤖 Assistant IA (Claude)</div>
+                  <div style={{ fontSize: 11, color: "#888", fontFamily: _FL, marginTop: 2 }}>Clé sur <strong>console.anthropic.com</strong> — stockée localement, facturée à l'usage</div>
                 </div>
-                {s.groqKey
+                {s.claudeKey
                   ? <span style={{ fontSize:10, color:"#059669", fontFamily:_DM, background:"#D1FAE5", padding:"3px 8px", borderRadius:20, fontWeight:700 }}>✓ Activé</span>
                   : <span style={{ fontSize:10, color:"#E67E22", fontFamily:_DM, background:"#FEF3C7", padding:"3px 8px", borderRadius:20, fontWeight:700 }}>○ Non configuré</span>
                 }
               </div>
-              <input type="password" value={s.groqKey || ""} onChange={e => setS({ ...s, groqKey: e.target.value })} placeholder="gsk_…" style={{ ...cleanInput, fontFamily: _DM, letterSpacing: "0.04em", width: "100%", boxSizing: "border-box" }} />
+              <input type="password" value={s.claudeKey || ""} onChange={e => setS({ ...s, claudeKey: e.target.value })} placeholder="sk-ant-…" style={{ ...cleanInput, fontFamily: _DM, letterSpacing: "0.04em", width: "100%", boxSizing: "border-box" }} />
               <label style={{ display:"flex", alignItems:"center", gap:8, cursor:"pointer", marginTop:14, fontSize:12, fontFamily:_FL, color:"#555", userSelect:"none" }}>
                 <input type="checkbox" checked={s.showAiDebug||false} onChange={e=>setS({...s, showAiDebug:e.target.checked})} style={{ accentColor:"#102A63", cursor:"pointer", width:14, height:14 }} />
                 Afficher le statut de l'assistant IA (mode debug)
@@ -13132,7 +13121,7 @@ function echExtractXlsxText(file) {
     reader.readAsBinaryString(file);
   });
 }
-async function echAnalyzeWithAI(aiFiles, groqKey, setAiLog, setAiError, setAiLoading, setD, setAiOpen, setAiFiles) {
+async function echAnalyzeWithAI(aiFiles, claudeKey, setAiLog, setAiError, setAiLoading, setD, setAiOpen, setAiFiles) {
   setAiLoading(true); setAiError(''); setAiLog('Extraction du texte...');
   try {
     var combinedText = '';
@@ -13186,28 +13175,14 @@ async function echAnalyzeWithAI(aiFiles, groqKey, setAiLog, setAiError, setAiLoa
 
     var promptText = 'Expert finance. JSON UNIQUEMENT sans markdown:\n{"intitule":"","creancier":"","reference":"","montant":0,"tauxAnnuel":0,"duree":0,"dateDebut":"YYYY-MM-DD","typeAmort":"annuites","assuranceMensuelle":0,"carence":0,"differe":0,"tauxDiffere":null,"tauxGarantie":0,"carenceCapitalisee":false,"objet":"","notes":"","lignes":[{"date":"YYYY-MM-DD","capital":0,"interets":0,"assurance":0,"total":0}]}\nSi info absente: null ou 0. lignes=TOUTES les échéances du tableau (max 360). Pour chaque ligne du tableau: date=date échéance, capital=amortissement capital, interets=intérêts+commissions, total=montant total dû.\n\nDOCUMENT:\n' + docText;
 
-    var models = ['llama-3.1-8b-instant', 'llama3-8b-8192', 'llama-3.3-70b-versatile'];
-    var resp, lastErr;
-    for (var mi = 0; mi < models.length; mi++) {
-      setAiLog('Analyse IA (' + models[mi] + ')' + (hasTable ? ' — ' + compressed.table.split('\n').length + ' lignes détectées' : '') + '...');
-      resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + groqKey },
-        body: JSON.stringify({ model: models[mi], messages: [{ role: 'user', content: promptText }], temperature: 0.1, max_tokens: 6000 })
-      });
-      if (resp.ok) break;
-      lastErr = resp.status;
-      var errBody = ''; try { errBody = await resp.text(); } catch {}
-      if (resp.status === 400 && errBody.includes('decommissioned')) continue;
-      if (resp.status === 413) continue;
-      throw new Error('Groq erreur ' + resp.status + (errBody ? ' : ' + errBody.substring(0,200) : ''));
-    }
+    setAiLog('Analyse IA (' + CLAUDE_MODEL + ')' + (hasTable ? ' — ' + compressed.table.split('\n').length + ' lignes détectées' : '') + '...');
+    var resp = await claudeChat(claudeKey, 'Expert finance. Réponds UNIQUEMENT en JSON valide, sans markdown ni backticks.', promptText, 6000);
     if (!resp.ok) {
       var errBody2 = ''; try { errBody2 = await resp.text(); } catch {}
-      throw new Error('Groq erreur ' + resp.status + (errBody2 ? ' : ' + errBody2.substring(0,200) : ''));
+      throw new Error('Claude erreur ' + resp.status + (errBody2 ? ' : ' + errBody2.substring(0,200) : ''));
     }
     var data = await resp.json();
-    var raw = data.choices[0].message.content.trim();
+    var raw = claudeText(data);
     var f1 = raw.indexOf('{'), l1 = raw.lastIndexOf('}');
     if (f1 === -1) throw new Error('Pas de JSON dans la reponse');
     var p = JSON.parse(raw.substring(f1, l1 + 1));
@@ -13263,7 +13238,7 @@ function EchDossierPanel({ dossier, onSave, onClose, settings }) {
   const [aiLog, setAiLog] = React.useState("");
   const openFilePicker = () => { var i2=document.createElement('input'); i2.type='file'; i2.multiple=true; i2.accept='.pdf,.xlsx,.xls,.csv'; i2.onchange=function(e){ setAiFiles(function(p){ return p.concat(Array.from(e.target.files)); }); setAiError(""); }; i2.click(); };
   const removeAiFile = (idx) => setAiFiles(function(p){ return p.filter(function(_,j){ return j!==idx; }); });
-  const runAI = () => { var key=(settings?.groqKey||'').trim(); if(!key){setAiError('Clé API Groq manquante. Renseignez-la dans Paramètres → Général.');return;} if(aiFiles.length===0){setAiError('Déposez au moins un fichier.');return;} echAnalyzeWithAI(aiFiles,key,setAiLog,setAiError,setAiLoading,setD,setAiOpen,setAiFiles); };
+  const runAI = () => { var key=(settings?.claudeKey||'').trim(); if(!key){setAiError('Clé API Claude manquante. Renseignez-la dans Paramètres → Général.');return;} if(aiFiles.length===0){setAiError('Déposez au moins un fichier.');return;} echAnalyzeWithAI(aiFiles,key,setAiLog,setAiError,setAiLoading,setD,setAiOpen,setAiFiles); };
   
   const importEchRef = React.useRef(null);
   const handleImportEch = (file) => {
@@ -16172,28 +16147,20 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
 
   const parseWithAI = async () => {
     const userText = (aiInputRef.current ? aiInputRef.current.value : "").trim();
-    setAiDebug("⏳ Fonction appelée. Texte: [" + userText + "] | Clé: " + !!(settings && settings.groqKey));
+    setAiDebug("⏳ Fonction appelée. Texte: [" + userText + "] | Clé: " + !!(settings && settings.claudeKey));
     if (!userText) { setAiDebug("⚠️ Champ vide"); return; }
-    if (!settings || !settings.groqKey) { setAiDebug("⚠️ Clé API manquante"); return; }
+    if (!settings || !settings.claudeKey) { setAiDebug("⚠️ Clé API manquante"); return; }
     setAiLoading(true);
-    setAiDebug("📡 Appel Groq en cours...");
+    setAiDebug("📡 Appel Claude en cours...");
     const todayStr = new Date().toLocaleDateString("fr-FR",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
     const prompt = "Aujourd'hui c'est " + todayStr + ". Extrais les informations de ce texte et reponds UNIQUEMENT avec un objet JSON (sans markdown, sans backticks) avec ces cles: title, priority (urgente/haute/normale/basse), dueDate (ISO 8601 ou null), notes. Texte: " + JSON.stringify(userText);
     try {
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${settings.groqKey}` },
-        body: JSON.stringify({ model: "llama-3.3-70b-versatile", max_tokens: 400, temperature: 0.1,
-          messages: [
-            { role: "system", content: "Reponds uniquement avec du JSON valide, sans markdown." },
-            { role: "user", content: prompt }
-          ] }),
-      });
+      const resp = await claudeChat(settings.claudeKey, "Reponds uniquement avec du JSON valide, sans markdown.", prompt, 400);
       setAiDebug("📨 HTTP " + resp.status);
       if (!resp.ok) { const err = await resp.json().catch(()=>({})); setAiDebug("❌ Erreur API " + resp.status + " : " + (err?.error?.message||"")); setAiLoading(false); return; }
       const data = await resp.json();
-      const raw = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim() || "";
-      setAiDebug("✅ Groq OK : " + raw.substring(0,120));
+      const raw = claudeText(data);
+      setAiDebug("✅ Claude OK : " + raw.substring(0,120));
       let parsed = {};
       try { parsed = JSON.parse(raw.replace(/^```[a-z]*/i,"").replace(/```/g,"").trim()); } catch(e) { setAiDebug("⚠️ JSON.parse échoué sur: " + raw.substring(0,80)); }
       if (aiInputRef.current) aiInputRef.current.value = "";
@@ -16877,7 +16844,7 @@ function RecouvrementView({ settings }) {
                   <span>HISTORIQUE DU SUIVI</span>
                   <span style={{ fontSize:9, color:"#27AE60", fontWeight:600 }}>✓ Auto-sauvegarde</span>
                 </div>
-                <RichTextArea key={sel.id} value={sel.notes||""} onChange={v=>updSel({notes:v})} placeholder="Journal des échanges, promesses de paiement, décisions, courriers envoyés…" rows={10} showAi={!!(settings&&settings.groqKey)} groqKey={(settings&&settings.groqKey)||""} />
+                <RichTextArea key={sel.id} value={sel.notes||""} onChange={v=>updSel({notes:v})} placeholder="Journal des échanges, promesses de paiement, décisions, courriers envoyés…" rows={10} showAi={!!(settings&&settings.claudeKey)} claudeKey={(settings&&settings.claudeKey)||""} />
               </div>
             </div>
           )}
@@ -17318,7 +17285,7 @@ function SuiviUnifieView({ settings }) {
                 <span>💬 NOTES DE SUIVI</span>
                 <span style={{ fontSize:9, color:"#27AE60", fontWeight:600 }}>✓ Auto-sauvegarde</span>
               </div>
-              <RichTextArea key={sel.id} value={sel.notes||""} onChange={v=>updSel({notes:v})} placeholder="Journal des échanges, décisions, courriers envoyés…" rows={12} showAi={!!(settings&&settings.groqKey)} groqKey={(settings&&settings.groqKey)||""} />
+              <RichTextArea key={sel.id} value={sel.notes||""} onChange={v=>updSel({notes:v})} placeholder="Journal des échanges, décisions, courriers envoyés…" rows={12} showAi={!!(settings&&settings.claudeKey)} claudeKey={(settings&&settings.claudeKey)||""} />
 
               {/* Sous-tâches */}
               {(()=>{
@@ -17691,7 +17658,7 @@ function SuiviClientView({ settings }) {
                 value={notes[selected.id]||(selected.notes||"")}
                 onChange={v=>saveNote(selected.id, v)}
                 placeholder="Saisir vos notes de suivi… (mise en forme disponible)"
-                rows={12} showAi={!!(settings?.groqKey)} groqKey={settings?.groqKey||""} />
+                rows={12} showAi={!!(settings?.claudeKey)} claudeKey={settings?.claudeKey||""} />
               {/* Sous-tâches */}
               {(() => {
                 const ss=[{id:"todo",name:"À faire",color:"#888",bg:"#F0F0F0"},{id:"inprogress",name:"En cours",color:"#1D4ED8",bg:"#DBEAFE"},{id:"waiting",name:"En attente",color:"#A16207",bg:"#FEF9C3"},{id:"blocked",name:"Bloqué",color:"#B91C1C",bg:"#FEE2E2"},{id:"done",name:"Fait",color:"#065F46",bg:"#D1FAE5"},{id:"cancelled",name:"Annulé",color:"#92400E",bg:"#F5E6DC"}];
@@ -18602,7 +18569,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
   };
 
   // ── Règles métier appliquées aux emails identifiés ──
-  // Override le résultat de Groq quand un pattern connu est reconnu.
+  // Override le résultat de l'IA quand un pattern connu est reconnu.
   // Ajouter ici des nouvelles règles au fil de l'eau.
   var applyEmailRules = function(parsed, content, fallbackFrom) {
     var lowerContent = String(content||"").toLowerCase();
@@ -18650,7 +18617,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
   // Le format .msg est un Compound File Binary (mini système de fichiers Microsoft).
   // On scanne TROIS façons : UTF-16 LE aligné pair, UTF-16 LE aligné impair, et ASCII 8-bit.
   // Puis on FILTRE agressivement la métadonnée CFB (Root Entry, __substg1.0_*, etc.)
-  // qui sinon noierait Groq sous des milliers de noms de streams internes.
+  // qui sinon noierait l'IA sous des milliers de noms de streams internes.
   var extractMsgText = function(arrayBuffer) {
     var bytes = new Uint8Array(arrayBuffer);
     var allRuns = [];
@@ -18796,7 +18763,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
       setText(res.content);
       setSourceLabel(res.label || "Email importé");
       setExtracting(false);
-      if (autoAI && settings && settings.groqKey) {
+      if (autoAI && settings && settings.claudeKey) {
         setTimeout(function(){ createTaskViaAI(res.content); }, 80);
       }
     } catch (err) {
@@ -18836,35 +18803,25 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
 
   var createTaskViaAI = async function(contentOverride) {
     var content = contentOverride != null ? contentOverride : text;
-    if (!content.trim() || !settings || !settings.groqKey) return;
+    if (!content.trim() || !settings || !settings.claudeKey) return;
     setAiLoading(true); setAiError("");
-    var GROQ_MAX = 12000;
-    var contentForAI = content.length > GROQ_MAX
-      ? content.substring(0, GROQ_MAX) + "\n\n[…contenu tronqué — total " + content.length + " caractères]"
+    var AI_MAX_CHARS = 12000;
+    var contentForAI = content.length > AI_MAX_CHARS
+      ? content.substring(0, AI_MAX_CHARS) + "\n\n[…contenu tronqué — total " + content.length + " caractères]"
       : content;
     var todayStr = new Date().toISOString().split("T")[0];
     var promptText = "Aujourd'hui c'est " + todayStr + ". Tu reçois le contenu brut d'un email Outlook (peut contenir des en-têtes MIME comme Received:, X-MS-*, Authentication-Results:, Content-Type:, ou du texte mal formaté extrait d'un .msg binaire). IGNORE TOTALEMENT les en-têtes techniques. Identifie l'action à faire et extrais :\n- title : titre court de la tâche en français (action à accomplir, à l'impératif si possible)\n- responsable : nom de l'expéditeur (sans son adresse email)\n- dueDate : YYYY-MM-DD si une échéance est mentionnée, sinon \"\"\n- priority : urgente|haute|normale|basse selon le ton et la nature\n- category : si l'email correspond à un domaine métier identifiable (Crédit clients, Trésorerie, Recouvrement, Administratif, Equipe), retourne ce nom EXACT. Sinon \"\".\n- notes : résumé en 2-3 phrases du contexte essentiel et de ce qu'il faut faire\n- bodyExtract : le contenu réellement utile du corps de l'email (sans aucun en-tête technique), reformaté en français lisible, max 500 caractères. Si tu ne trouves pas de corps lisible, mets \"\".\n- encoursAutorise : montant de l'encours autorisé en € (nombre uniquement, ex 200000), sinon \"\".\n- encoursActuel : montant de l'encours actuel ou PIC d'encours en € (nombre uniquement), sinon \"\".\n- depassement : montant du dépassement d'encours en € (nombre uniquement), sinon \"\". Calcule encoursActuel - encoursAutorise si les deux sont présents.\n- retard : montant du retard de paiement en € (nombre uniquement), sinon \"\".\n\nRÈGLE SPÉCIALE (priorité maximale, applique si pattern reconnu) :\nSi l'expéditeur contient 'BAL_G2A' ET le contenu contient 'ALERTE' :\n  - title doit être au format strict : '[JJ/MM/AA] Alerte encours / <code_client>'\n    où JJ/MM/AA = date d'envoi (en-tête Date: ou Received: au format JJ/MM/AA, ex 22/05/26)\n    et <code_client> = code au format C_xxxx (ex C_0504) ou numérique présent dans le sujet entre 'ALERTE -' et '- Commande'\n  - category = 'Crédit clients'\n  - priority = 'normale'\n  - Cherche dans le texte les montants : PIC d'encours, encours autorisé, retard de paiement (formats type '300 k€', '200 K€', '27 000 €', etc.)\n\nRéponds UNIQUEMENT avec un JSON valide sans markdown ni backticks.\n\nEmail:\n" + JSON.stringify(contentForAI);
     try {
-      var resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + settings.groqKey },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile", max_tokens: 800, temperature: 0.1,
-          messages: [
-            { role: "system", content: "Tu réponds uniquement avec du JSON valide, sans markdown." },
-            { role: "user", content: promptText }
-          ]
-        })
-      });
+      var resp = await claudeChat(settings.claudeKey, "Tu réponds uniquement avec du JSON valide, sans markdown.", promptText, 800);
       if (!resp.ok) {
-        if (resp.status === 413) throw new Error("HTTP 413 — Le contenu est trop volumineux pour Groq. Cliquez sur 'Créer la tâche' (sans IA) pour utiliser le parsing local à la place.");
+        if (resp.status === 413) throw new Error("HTTP 413 — Le contenu est trop volumineux pour l'IA. Cliquez sur 'Créer la tâche' (sans IA) pour utiliser le parsing local à la place.");
         throw new Error("HTTP " + resp.status);
       }
       var data = await resp.json();
-      var raw = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      var raw = claudeText(data);
       var parsed = JSON.parse(raw.replace(/^```[a-z]*/i,"").replace(/```/g,"").trim());
       var p = parseLocal(content);
-      // Application des règles métier (override Groq si pattern reconnu)
+      // Application des règles métier (override le résultat IA si pattern reconnu)
       parsed = applyEmailRules(parsed, content, p.from);
       var summary = parsed.notes || "";
       var bodyExtract = parsed.bodyExtract || "";
@@ -18901,7 +18858,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
     }
   };
 
-  var hasAI = !!(settings && settings.groqKey);
+  var hasAI = !!(settings && settings.claudeKey);
 
   return (
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:5000,display:"flex",alignItems:"center",justifyContent:"center",padding:20,backdropFilter:"blur(3px)"}} onClick={function(e){if(e.target===e.currentTarget)onClose();}}>
@@ -18944,7 +18901,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
           {hasAI && (
             <label style={{display:"flex",alignItems:"center",gap:8,fontSize:11,fontFamily:_FL,color:"#555",cursor:"pointer",userSelect:"none",padding:"4px 0"}}>
               <input type="checkbox" checked={autoAI} onChange={function(e){setAutoAI(e.target.checked);}} style={{cursor:"pointer",width:14,height:14,accentColor:"#7C3AED"}} />
-              <span>Envoyer automatiquement à l'<strong style={{color:"#7C3AED"}}>IA Groq</strong> après dépôt (recommandé, surtout pour les .msg binaires)</span>
+              <span>Envoyer automatiquement à l'<strong style={{color:"#7C3AED"}}>IA Claude</strong> après dépôt (recommandé, surtout pour les .msg binaires)</span>
             </label>
           )}
 
@@ -19601,7 +19558,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.695{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.696{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
