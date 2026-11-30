@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v707-1796124600"/>
+  <meta name="app-version" content="v708-1796128200"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2282,7 +2282,7 @@ function saveSettings(s) {
    Appel résilient : essaie plusieurs modèles dans l'ordre et passe au suivant
    si Groq renvoie une erreur "modèle inconnu/décommissionné" (ça arrive —
    cf. incident v.0.697 où llama-3.3-70b-versatile a cessé de répondre). */
-const GROQ_MODELS = ["llama-3.1-8b-instant", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"];
+const GROQ_MODELS = ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"];
 async function groqChat(apiKey, systemPrompt, userText, maxTokens, temperature) {
   const messages = systemPrompt
     ? [{ role: "system", content: systemPrompt }, { role: "user", content: userText }]
@@ -16201,21 +16201,23 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
       + "- responsable : le nom de la personne concernée/destinataire mentionnée dans le texte (ex. à qui faire un retour), sinon \"\"\n\n"
       + "Texte : " + JSON.stringify(userText);
     try {
-      const resp = await groqChat(settings.groqKey, "Reponds uniquement avec du JSON valide, sans markdown, sans texte avant ou apres.", prompt, 800);
+      const resp = await groqChat(settings.groqKey, "Reponds uniquement avec du JSON valide, sans markdown, sans texte avant ou apres.", prompt, 1000);
       setAiDebug("📨 HTTP " + resp.status);
       if (!resp.ok) { const err = await resp.json().catch(()=>({})); setAiDebug("❌ Erreur API " + resp.status + " : " + (err?.error?.message||"")); setAiLoading(false); return; }
       const data = await resp.json();
       const raw = groqText(data);
+      const modelUsed = data?.model || "?";
+      const finishReason = data?.choices?.[0]?.finish_reason || "?";
       let parsed = {};
       if (!raw) {
-        setAiDebug("⚠️ Réponse IA vide (modèle " + (data?.model || "?") + ") — tâche créée avec le texte brut.");
+        setAiDebug("⚠️ Réponse IA vide (modèle " + modelUsed + ", finish_reason " + finishReason + ") — tâche créée avec le texte brut.");
       } else {
-        setAiDebug("✅ Groq OK (" + (data?.model || "?") + ") : " + raw.substring(0,120));
+        setAiDebug("✅ Groq OK (" + modelUsed + ") : " + raw.substring(0,120));
         const cleaned = raw.replace(/^```[a-z]*/i,"").replace(/```/g,"").trim();
         try { parsed = JSON.parse(cleaned); } catch(e) {
           const m = cleaned.match(/\{[\s\S]*\}/);
-          if (m) { try { parsed = JSON.parse(m[0]); } catch(e2) { setAiDebug("⚠️ JSON.parse échoué sur: " + raw.substring(0,80)); } }
-          else { setAiDebug("⚠️ JSON.parse échoué sur: " + raw.substring(0,80)); }
+          if (m) { try { parsed = JSON.parse(m[0]); } catch(e2) { setAiDebug("⚠️ JSON invalide (modèle " + modelUsed + ", finish_reason " + finishReason + ") : " + raw.substring(0,80)); } }
+          else { setAiDebug("⚠️ JSON invalide (modèle " + modelUsed + ", finish_reason " + finishReason + ") : " + raw.substring(0,80)); }
         }
       }
       if (aiInputRef.current) aiInputRef.current.value = "";
@@ -19625,7 +19627,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.707{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.708{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
