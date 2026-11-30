@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v698-1796087000"/>
+  <meta name="app-version" content="v699-1796091600"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16164,7 +16164,15 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
     setAiLoading(true);
     setAiDebug("📡 Appel Groq en cours...");
     const todayStr = new Date().toLocaleDateString("fr-FR",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
-    const prompt = "Aujourd'hui c'est " + todayStr + ". Extrais les informations de ce texte et reponds UNIQUEMENT avec un objet JSON (sans markdown, sans backticks) avec ces cles: title, priority (urgente/haute/normale/basse), dueDate (ISO 8601 ou null), notes. Texte: " + JSON.stringify(userText);
+    const typeNames = (settings.types || []).map(t => t.name || t).filter(Boolean);
+    const prompt = "Aujourd'hui c'est " + todayStr + ". Extrais les informations de cette demande de tâche et reponds UNIQUEMENT avec un objet JSON (sans markdown, sans backticks) avec ces cles exactes :\n"
+      + "- title : titre court et clair de la tâche (l'action à accomplir)\n"
+      + "- priority : \"urgente\" | \"haute\" | \"normale\" | \"basse\" selon l'urgence apparente\n"
+      + "- dueDate : échéance au format ISO 8601 (YYYY-MM-DD) si mentionnée ou déductible, sinon null\n"
+      + "- notes : un commentaire court (1-2 phrases) qui précise le contexte ou le détail de ce qu'il faut faire\n"
+      + "- type : une valeur EXACTE parmi cette liste si elle correspond au mieux, sinon \"\" : " + JSON.stringify(typeNames) + "\n"
+      + "- responsable : le nom de la personne concernée/destinataire mentionnée dans le texte (ex. à qui faire un retour), sinon \"\"\n\n"
+      + "Texte : " + JSON.stringify(userText);
     try {
       const resp = await groqChat(settings.groqKey, "Reponds uniquement avec du JSON valide, sans markdown.", prompt, 400);
       setAiDebug("📨 HTTP " + resp.status);
@@ -16176,7 +16184,14 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
       try { parsed = JSON.parse(raw.replace(/^```[a-z]*/i,"").replace(/```/g,"").trim()); } catch(e) { setAiDebug("⚠️ JSON.parse échoué sur: " + raw.substring(0,80)); }
       if (aiInputRef.current) aiInputRef.current.value = "";
       setAiText("");
-      onAdd({ title: parsed.title || userText, priority: parsed.priority || "normale", dueDate: parsed.dueDate || null, notes: parsed.notes || "" });
+      onAdd({
+        title: parsed.title || userText,
+        priority: parsed.priority || "normale",
+        dueDate: parsed.dueDate || null,
+        notes: parsed.notes || "",
+        type: (parsed.type && typeNames.includes(parsed.type)) ? parsed.type : "",
+        responsable: parsed.responsable || "",
+      });
     } catch(e) { setAiDebug("❌ Fetch error: " + e.message); }
     setAiLoading(false);
   };
@@ -19569,7 +19584,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.698{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.699{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
