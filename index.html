@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v702-1796106600"/>
+  <meta name="app-version" content="v703-1796110200"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3746,7 +3746,13 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
         />
         <LabelCell task={task} onSaveComment={onSaveComment} settings={settings} width={colWidths.labels || 90} />
         <ResponsableCell task={task} width={colWidths.responsable || 110} />
-        <div style={{ flex: 1, display: "flex", alignItems: "center", overflow: "hidden", minWidth: 0 }}>
+        <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{parseRec(task.recurrence).type !== "none" ? <span title={recLabel(task.recurrence) || ""} style={{ fontSize: 10, opacity: 0.5 }}>🔄</span> : ""}</span>
+        <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{task.totalTime > 0 ? <span title={`Temps : ${fmtTime(task.totalTime)}`} style={{ fontSize: 10, color: "#102A63", fontFamily: "'Lora',serif", opacity: 0.6 }}>⏱</span> : ""}</span>
+        <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{task.reminder && task.reminder !== "none" ? <span style={{ fontSize: 10, opacity: 0.4 }}>🔔</span> : ""}</span>
+        <span style={{ width: colWidths.created, flexShrink: 0, whiteSpace: "nowrap", textAlign: "right", fontSize: 10, color: "#BDC3C7", fontFamily: "'Lora',serif" }}>{task.createdAt ? `+ ${fmtDate(task.createdAt.split("T")[0])}` : ""}</span>
+        <span style={{ width: 16, flexShrink: 0 }} />
+        {task.dueDate ? <span style={{ fontSize: 10, color: dc[ds], fontFamily: "'Lora',serif", flexShrink: 0, whiteSpace: "nowrap", width: colWidths.due, textAlign: "right" }}>{ds === "overdue" ? "⚠" : ds === "today" ? "●" : "○"} {fmtDate(task.dueDate)}</span> : <span style={{ width: colWidths.due, flexShrink: 0 }} />}
+        <div style={{ flex: 1, display: "flex", alignItems: "center", overflow: "hidden", minWidth: 0, marginLeft: 8 }}>
           {hasComment && (
             <span onClick={(e) => { e.stopPropagation(); setShowComment(true); }}
               title="Modifier la note"
@@ -3755,13 +3761,6 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
             </span>
           )}
         </div>
-
-        <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{parseRec(task.recurrence).type !== "none" ? <span title={recLabel(task.recurrence) || ""} style={{ fontSize: 10, opacity: 0.5 }}>🔄</span> : ""}</span>
-        <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{task.totalTime > 0 ? <span title={`Temps : ${fmtTime(task.totalTime)}`} style={{ fontSize: 10, color: "#102A63", fontFamily: "'Lora',serif", opacity: 0.6 }}>⏱</span> : ""}</span>
-        <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{task.reminder && task.reminder !== "none" ? <span style={{ fontSize: 10, opacity: 0.4 }}>🔔</span> : ""}</span>
-        <span style={{ width: colWidths.created, flexShrink: 0, whiteSpace: "nowrap", textAlign: "right", fontSize: 10, color: "#BDC3C7", fontFamily: "'Lora',serif" }}>{task.createdAt ? `+ ${fmtDate(task.createdAt.split("T")[0])}` : ""}</span>
-        <span style={{ width: 16, flexShrink: 0 }} />
-        {task.dueDate ? <span style={{ fontSize: 10, color: dc[ds], fontFamily: "'Lora',serif", flexShrink: 0, whiteSpace: "nowrap", width: colWidths.due, textAlign: "right" }}>{ds === "overdue" ? "⚠" : ds === "today" ? "●" : "○"} {fmtDate(task.dueDate)}</span> : <span style={{ width: colWidths.due, flexShrink: 0 }} />}
         <button onClick={(e) => { e.stopPropagation(); setShowComment(true); }} title={hasComment ? "Voir / modifier la note" : "Ajouter une note"}
           style={{ border: hasComment ? "1px solid #102A63" : "1px solid #D0D0D0", background: hasComment ? "#EEF2FF" : "#F5F5F5", borderRadius: 5, cursor: "pointer", fontSize: 11, width: 26, flexShrink: 0, lineHeight: 1, color: hasComment ? "#102A63" : "#999", transition: "all 0.1s", textAlign: "center", padding: 0 }}>{hasComment ? "💬" : "＋"}</button>
         <button onClick={(e) => { e.stopPropagation(); onDelete(task.id); }}
@@ -16313,10 +16312,10 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
           <ColHeader label="TYPE" col="type" />
           <ColHeader label="ÉTIQUETTES" col="labels" />
           <ColHeader label="CONTACT" col="responsable" />
-          <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>NOTES</span>
           <ColHeader label="CRÉATION" col="created" extra={{ textAlign: "right" }} />
           <span style={{ width: 16, flexShrink: 0 }} />
           <ColHeader label="ÉCHÉANCE" col="due" extra={{ textAlign: "right" }} />
+          <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginLeft: 8 }}>NOTES</span>
           <span style={{ width: 36, flexShrink: 0 }} />
         </div>
       )}
@@ -19615,7 +19614,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.702{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.703{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
