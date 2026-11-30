@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v701-1796101800"/>
+  <meta name="app-version" content="v702-1796106600"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3711,7 +3711,15 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
           title={task.inMyDay ? "Retirer de Ma journée" : "Ajouter à Ma journée"}
           style={{ border: "none", background: "none", cursor: "pointer", fontSize: 10, padding: 0, width: 16, flexShrink: 0, lineHeight: 1, textAlign: "center", color: task.inMyDay ? "#E67E22" : "#D0D0D0", transition: "color 0.15s" }}>☀</button>
         <span style={{ fontSize: 10, fontWeight: 500, color: task.completed ? "#AAA" : "#2C3E50", textDecoration: task.completed ? "line-through" : "none", fontFamily: "'Lora',serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: colWidths.title, flexShrink: 0 }}>{task.title}</span>
-        {totalSubs > 0 ? <span style={{ fontSize: 10, color: "#BBB", fontFamily: "'Lora',serif", flexShrink: 0, minWidth: 28 }}>{doneSubs}/{totalSubs}✓</span> : <span style={{ minWidth: 28, flexShrink: 0 }} />}
+        <span style={{ display: "flex", alignItems: "center", gap: 3, minWidth: 44, flexShrink: 0 }}>
+          {totalSubs > 0 && <span style={{ fontSize: 10, color: "#BBB", fontFamily: "'Lora',serif" }}>{doneSubs}/{totalSubs}✓</span>}
+          <button onClick={(e) => { e.stopPropagation(); onEdit({ ...task, subtasks: [...(task.subtasks || []), { id: uid(), title: "", completed: false }] }); }}
+            title="Ajouter une sous-tâche"
+            style={{ border: "1px dashed #D0D0D0", background: "transparent", borderRadius: 4, cursor: "pointer", fontSize: 9, width: 14, height: 14, flexShrink: 0, lineHeight: 1, color: "#BBB", padding: 0, transition: "all 0.15s" }}
+            onMouseEnter={e => { e.currentTarget.style.color = "#102A63"; e.currentTarget.style.borderColor = "#102A63"; }}
+            onMouseLeave={e => { e.currentTarget.style.color = "#BBB"; e.currentTarget.style.borderColor = "#D0D0D0"; }}
+          >+</button>
+        </span>
         {/* 3) Status badge */}
         <InlineSelect
           value={task.status}
@@ -3738,13 +3746,7 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
         />
         <LabelCell task={task} onSaveComment={onSaveComment} settings={settings} width={colWidths.labels || 90} />
         <ResponsableCell task={task} width={colWidths.responsable || 110} />
-        <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 6, overflow: "hidden", minWidth: 0 }}>
-          <button onClick={(e) => { e.stopPropagation(); onEdit({ ...task, subtasks: [...(task.subtasks || []), { id: uid(), title: "", completed: false }] }); }}
-            title="Ajouter une sous-tâche"
-            style={{ border: "1px dashed #D0D0D0", background: "transparent", borderRadius: 4, cursor: "pointer", fontSize: 10, width: 16, height: 16, flexShrink: 0, lineHeight: 1, color: "#BBB", padding: 0, transition: "all 0.15s" }}
-            onMouseEnter={e => { e.currentTarget.style.color = "#102A63"; e.currentTarget.style.borderColor = "#102A63"; }}
-            onMouseLeave={e => { e.currentTarget.style.color = "#BBB"; e.currentTarget.style.borderColor = "#D0D0D0"; }}
-          >+</button>
+        <div style={{ flex: 1, display: "flex", alignItems: "center", overflow: "hidden", minWidth: 0 }}>
           {hasComment && (
             <span onClick={(e) => { e.stopPropagation(); setShowComment(true); }}
               title="Modifier la note"
@@ -16305,13 +16307,13 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
           <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", minWidth: 12 }}>P</span>
           <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", width: 16, flexShrink: 0, textAlign: "center" }}>☀</span>
           <ColHeader label="TÂCHE" col="title" />
-          <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", minWidth: 28 }}>ST</span>
+          <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", minWidth: 44 }}>ST</span>
           <ColHeader label="STATUT" col="status" />
           <ColHeader label="CATÉGORIE" col="category" />
           <ColHeader label="TYPE" col="type" />
           <ColHeader label="ÉTIQUETTES" col="labels" />
           <ColHeader label="CONTACT" col="responsable" />
-          <div style={{ flex: 1 }} />
+          <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>NOTES</span>
           <ColHeader label="CRÉATION" col="created" extra={{ textAlign: "right" }} />
           <span style={{ width: 16, flexShrink: 0 }} />
           <ColHeader label="ÉCHÉANCE" col="due" extra={{ textAlign: "right" }} />
@@ -19613,7 +19615,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.701{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.702{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
