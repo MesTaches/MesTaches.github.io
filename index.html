@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v708-1796128200"/>
+  <meta name="app-version" content="v709-1796131800"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2281,18 +2281,26 @@ function saveSettings(s) {
 /* ─── ASSISTANT IA (Groq) ───
    Appel résilient : essaie plusieurs modèles dans l'ordre et passe au suivant
    si Groq renvoie une erreur "modèle inconnu/décommissionné" (ça arrive —
-   cf. incident v.0.697 où llama-3.3-70b-versatile a cessé de répondre). */
-const GROQ_MODELS = ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"];
+   cf. incidents v.0.697/v.0.708). La liste des modèles disponibles dépend du
+   compte Groq : llama-3.x ne sont plus accessibles sur ce compte (vérifié via
+   /openai/v1/models), d'où le choix de qwen/gpt-oss avec raisonnement coupé
+   (sinon ces modèles "thinking" peuvent consommer tout le budget de tokens
+   en réflexion cachée et renvoyer un JSON vide/tronqué). */
+const GROQ_MODELS = [
+  { id: "qwen/qwen3.8-27b",   extra: { reasoning_effort: "none" } },
+  { id: "openai/gpt-oss-20b", extra: { reasoning_effort: "low", include_reasoning: false } },
+];
 async function groqChat(apiKey, systemPrompt, userText, maxTokens, temperature) {
   const messages = systemPrompt
     ? [{ role: "system", content: systemPrompt }, { role: "user", content: userText }]
     : [{ role: "user", content: userText }];
   let resp;
   for (let i = 0; i < GROQ_MODELS.length; i++) {
+    const m = GROQ_MODELS[i];
     resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-      body: JSON.stringify({ model: GROQ_MODELS[i], max_tokens: maxTokens || 1024, temperature: temperature ?? 0.1, messages }),
+      body: JSON.stringify({ model: m.id, max_completion_tokens: maxTokens || 1024, temperature: temperature ?? 0.1, messages, ...(m.extra || {}) }),
     });
     if (resp.ok || i === GROQ_MODELS.length - 1) break;
     let errBody = ""; try { errBody = await resp.clone().text(); } catch {}
@@ -13195,11 +13203,11 @@ async function echAnalyzeWithAI(aiFiles, groqKey, setAiLog, setAiError, setAiLoa
     var models = GROQ_MODELS;
     var resp, lastErr;
     for (var mi = 0; mi < models.length; mi++) {
-      setAiLog('Analyse IA (' + models[mi] + ')' + (hasTable ? ' — ' + compressed.table.split('\n').length + ' lignes détectées' : '') + '...');
+      setAiLog('Analyse IA (' + models[mi].id + ')' + (hasTable ? ' — ' + compressed.table.split('\n').length + ' lignes détectées' : '') + '...');
       resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + groqKey },
-        body: JSON.stringify({ model: models[mi], messages: [{ role: 'user', content: promptText }], temperature: 0.1, max_tokens: 6000 })
+        body: JSON.stringify(Object.assign({ model: models[mi].id, messages: [{ role: 'user', content: promptText }], temperature: 0.1, max_completion_tokens: 6000 }, models[mi].extra || {}))
       });
       if (resp.ok) break;
       lastErr = resp.status;
@@ -19627,7 +19635,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.708{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.709{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
