@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v700-1796095200"/>
+  <meta name="app-version" content="v701-1796101800"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3630,7 +3630,7 @@ function InlineSelect({ value, options, onChange, width }) {
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
-  const current = options.find(o => o.value === value) || options[0] || { label:"—", style:{} };
+  const current = options.find(o => o.value === value) || { label:"—", style:{ color:"#AAA", background:"transparent" } };
   return (
     <div ref={ref} style={{ position:"relative", flexShrink:0, width }} onClick={e => e.stopPropagation()}>
       <div onClick={e => { e.stopPropagation(); setOpen(o => !o); }}
@@ -3685,6 +3685,7 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
   const prioColor = PRIORITY_COLORS[task.priority] || "#DDD";
   const prioIcon  = PRIORITY_ICONS[task.priority]  || "▬";
   const hasComment = task.notes && task.notes.replace(/<[^>]*>/g, "").trim().length > 0;
+  const notesPreview = hasComment ? task.notes.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "";
   const isBlocked = task.status === "blocked";
 
   return (
@@ -3722,8 +3723,9 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
         <InlineSelect
           value={task.category || ""}
           width={colWidths.category}
-          options={settings.categories.map(c => ({ value: c.name, label: c.name, dot: c.accent,
-            style: { background: c.bg, color: c.accent } }))}
+          options={[{ value: "", label: "—", style: { color: "#AAA", background: "transparent" } },
+            ...settings.categories.map(c => ({ value: c.name, label: c.name, dot: c.accent,
+              style: { background: c.bg, color: c.accent } }))]}
           onChange={v => onEdit({ ...task, category: v })}
         />
         <InlineSelect
@@ -3736,7 +3738,21 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
         />
         <LabelCell task={task} onSaveComment={onSaveComment} settings={settings} width={colWidths.labels || 90} />
         <ResponsableCell task={task} width={colWidths.responsable || 110} />
-        <div style={{ flex: 1 }} />
+        <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 6, overflow: "hidden", minWidth: 0 }}>
+          <button onClick={(e) => { e.stopPropagation(); onEdit({ ...task, subtasks: [...(task.subtasks || []), { id: uid(), title: "", completed: false }] }); }}
+            title="Ajouter une sous-tâche"
+            style={{ border: "1px dashed #D0D0D0", background: "transparent", borderRadius: 4, cursor: "pointer", fontSize: 10, width: 16, height: 16, flexShrink: 0, lineHeight: 1, color: "#BBB", padding: 0, transition: "all 0.15s" }}
+            onMouseEnter={e => { e.currentTarget.style.color = "#102A63"; e.currentTarget.style.borderColor = "#102A63"; }}
+            onMouseLeave={e => { e.currentTarget.style.color = "#BBB"; e.currentTarget.style.borderColor = "#D0D0D0"; }}
+          >+</button>
+          {hasComment && (
+            <span onClick={(e) => { e.stopPropagation(); setShowComment(true); }}
+              title="Modifier la note"
+              style={{ fontSize: 10, color: "#999", fontFamily: "'Lora',serif", fontStyle: "italic", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer", flex: 1, minWidth: 0 }}>
+              {notesPreview}
+            </span>
+          )}
+        </div>
 
         <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{parseRec(task.recurrence).type !== "none" ? <span title={recLabel(task.recurrence) || ""} style={{ fontSize: 10, opacity: 0.5 }}>🔄</span> : ""}</span>
         <span style={{ width: 16, flexShrink: 0, textAlign: "center" }}>{task.totalTime > 0 ? <span title={`Temps : ${fmtTime(task.totalTime)}`} style={{ fontSize: 10, color: "#102A63", fontFamily: "'Lora',serif", opacity: 0.6 }}>⏱</span> : ""}</span>
@@ -16073,6 +16089,11 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
   const [aiLoading,    setAiLoading]    = useState(false);
   const aiInputRef = React.useRef(null);
   const [aiDebug, setAiDebug] = useState("");
+  React.useEffect(() => {
+    if (!aiDebug) return;
+    const t = setTimeout(() => setAiDebug(""), 15000);
+    return () => clearTimeout(t);
+  }, [aiDebug]);
   const [sortCol,      setSortCol]      = useState(null);
   const [sortDir,      setSortDir]      = useState("asc");
   const [colWidths, setColWidths] = useState(() => { try { const s = localStorage.getItem(COL_WIDTHS_KEY); return s ? { ...DEFAULT_COL_WIDTHS, ...JSON.parse(s) } : DEFAULT_COL_WIDTHS; } catch { return DEFAULT_COL_WIDTHS; } });
@@ -16131,7 +16152,10 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
   })();
 
   const groups = {};
-  settings.categories.forEach(c => { const r = sortedList.filter(t => t.category === c.name); if (r.length) groups[c.name] = r; });
+  const categorized = new Set();
+  settings.categories.forEach(c => { const r = sortedList.filter(t => t.category === c.name); if (r.length) { groups[c.name] = r; r.forEach(t => categorized.add(t.id)); } });
+  const uncategorized = sortedList.filter(t => !categorized.has(t.id));
+  if (uncategorized.length) groups["Sans catégorie"] = uncategorized;
 
   const FBtn = ({ label, active, onClick, color }) => (
     <button onClick={onClick} style={{ border: `1px solid ${active ? color || "#102A63" : "#E0E0E0"}`, background: active ? color || "#102A63" : "white", color: active ? "white" : "#888", borderRadius: 5, padding: "3px 9px", fontSize: 10, cursor: "pointer", fontFamily: "'DM Mono',monospace", transition: "all 0.15s", whiteSpace: "nowrap" }}>{label}</button>
@@ -19589,7 +19613,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.700{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.701{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
