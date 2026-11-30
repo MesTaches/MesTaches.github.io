@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v697-1796000400"/>
+  <meta name="app-version" content="v698-1796087000"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2278,6 +2278,32 @@ function saveSettings(s) {
   } catch {}
 }
 
+/* ─── ASSISTANT IA (Groq) ───
+   Appel résilient : essaie plusieurs modèles dans l'ordre et passe au suivant
+   si Groq renvoie une erreur "modèle inconnu/décommissionné" (ça arrive —
+   cf. incident v.0.697 où llama-3.3-70b-versatile a cessé de répondre). */
+const GROQ_MODELS = ["llama-3.1-8b-instant", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"];
+async function groqChat(apiKey, systemPrompt, userText, maxTokens, temperature) {
+  const messages = systemPrompt
+    ? [{ role: "system", content: systemPrompt }, { role: "user", content: userText }]
+    : [{ role: "user", content: userText }];
+  let resp;
+  for (let i = 0; i < GROQ_MODELS.length; i++) {
+    resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+      body: JSON.stringify({ model: GROQ_MODELS[i], max_tokens: maxTokens || 1024, temperature: temperature ?? 0.1, messages }),
+    });
+    if (resp.ok || i === GROQ_MODELS.length - 1) break;
+    let errBody = ""; try { errBody = await resp.clone().text(); } catch {}
+    if (!/does not exist|model_not_found|decommissioned|unknown_url/i.test(errBody)) break;
+  }
+  return resp;
+}
+function groqText(data) {
+  return (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+}
+
 /* ─── PRIORITY ─── */
 const PRIORITY_ICONS  = { urgente: "⊛ P1", haute: "▲ P2", normale: "▬ P3", basse: "▼ P4" };
 const PRIORITY_COLORS = { urgente: "#C0392B", haute: "#E67E22", normale: "#7F8C8D", basse: "#27AE60" };
@@ -2542,18 +2568,9 @@ function RichTextAiBtn({ editorRef, groqKey, onChange }) {
     if (!txt) return;
     setLoading(true);
     try {
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${groqKey}` },
-        body: JSON.stringify({ model: "llama-3.3-70b-versatile", max_tokens: 1024, temperature: 0.3,
-          messages: [
-            { role: "system", content: "Tu es un assistant de rédaction. Réponds uniquement avec le texte demandé, sans explication." },
-            { role: "user", content: `${prompt}\n\nTexte:\n${txt}` }
-          ]
-        })
-      });
+      const resp = await groqChat(groqKey, "Tu es un assistant de rédaction. Réponds uniquement avec le texte demandé, sans explication.", `${prompt}\n\nTexte:\n${txt}`, 1024, 0.3);
       const data = await resp.json();
-      const result = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      const result = groqText(data);
       if (result && editorRef.current) {
         editorRef.current.innerHTML = result;
         onChange(result);
@@ -2874,21 +2891,10 @@ function AIAssistant({ text, onApply, onClose, settings }) {
       return;
     }
     try {
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${(settings && settings.groqKey) || ""}`,
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          max_tokens: 1000,
-          messages: [{ role: "user", content: prompts[mode] }],
-        }),
-      });
+      const resp = await groqChat((settings && settings.groqKey) || "", null, prompts[mode], 1000);
       if (!resp.ok) { const err = await resp.json().catch(() => ({})); setResult(`Erreur API (${resp.status}) : ${err?.error?.message || "inconnue"}`); setLoading(false); return; }
       const data = await resp.json();
-      setResult((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "Erreur : réponse vide.");
+      setResult(groqText(data) || "Erreur : réponse vide.");
     } catch (e) { setResult(`Erreur de connexion : ${e.message}`); }
     setLoading(false);
   };
@@ -3137,20 +3143,10 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings }) {
         + "- category = une valeur exacte de la liste ou \"\" si aucune ne convient\n"
         + "- type = une valeur exacte de la liste ou \"\" si aucune ne convient\n"
         + "- priority = \"urgente\" | \"haute\" | \"normale\" | \"basse\" selon l'urgence apparente du titre.";
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + groqKey },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          temperature: 0.1,
-          max_tokens: 200,
-          response_format: { type: "json_object" },
-          messages: [{ role: "system", content: sys }, { role: "user", content: usr }]
-        })
-      });
+      const resp = await groqChat(groqKey, sys, usr, 200);
       if (!resp.ok) throw new Error("HTTP "+resp.status);
       const data = await resp.json();
-      const content = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      const content = groqText(data);
       let parsed = null;
       try { parsed = JSON.parse(content); } catch(e) {
         const m = content.match(/\{[\s\S]*\}/);
@@ -5100,17 +5096,8 @@ function MeetingPanel({ reunion, onSave, onOpenSettings, onDelete, onAddTask, se
       + "3. <h3>❓ Points en suspens</h3> — questions ou sujets reportés\n"
       + "4. <h3>📌 Informations clés</h3> — chiffres, noms, dates importants\n\n"
       + "Contenu de la réunion :\n" + plain;
-    fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + groqKey },
-      body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        temperature: 0.2,
-        max_tokens: 1800,
-        messages: [{ role: "system", content: sys }, { role: "user", content: usr }]
-      })
-    }).then(function(r){ return r.json(); }).then(function(data){
-      var html = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+    groqChat(groqKey, sys, usr, 1800, 0.2).then(function(r){ return r.json(); }).then(function(data){
+      var html = groqText(data);
       // Nettoie un éventuel markdown qui se serait glissé
       html = html.replace(/^```html?\s*/i, "").replace(/```$/i, "").trim();
       setAiSummary({ loading: false, error: null, html: html });
@@ -13186,7 +13173,7 @@ async function echAnalyzeWithAI(aiFiles, groqKey, setAiLog, setAiError, setAiLoa
 
     var promptText = 'Expert finance. JSON UNIQUEMENT sans markdown:\n{"intitule":"","creancier":"","reference":"","montant":0,"tauxAnnuel":0,"duree":0,"dateDebut":"YYYY-MM-DD","typeAmort":"annuites","assuranceMensuelle":0,"carence":0,"differe":0,"tauxDiffere":null,"tauxGarantie":0,"carenceCapitalisee":false,"objet":"","notes":"","lignes":[{"date":"YYYY-MM-DD","capital":0,"interets":0,"assurance":0,"total":0}]}\nSi info absente: null ou 0. lignes=TOUTES les échéances du tableau (max 360). Pour chaque ligne du tableau: date=date échéance, capital=amortissement capital, interets=intérêts+commissions, total=montant total dû.\n\nDOCUMENT:\n' + docText;
 
-    var models = ['llama-3.1-8b-instant', 'llama3-8b-8192', 'llama-3.3-70b-versatile'];
+    var models = GROQ_MODELS;
     var resp, lastErr;
     for (var mi = 0; mi < models.length; mi++) {
       setAiLog('Analyse IA (' + models[mi] + ')' + (hasTable ? ' — ' + compressed.table.split('\n').length + ' lignes détectées' : '') + '...');
@@ -13198,8 +13185,7 @@ async function echAnalyzeWithAI(aiFiles, groqKey, setAiLog, setAiError, setAiLoa
       if (resp.ok) break;
       lastErr = resp.status;
       var errBody = ''; try { errBody = await resp.text(); } catch {}
-      if (resp.status === 400 && errBody.includes('decommissioned')) continue;
-      if (resp.status === 413) continue;
+      if (mi < models.length - 1 && (resp.status === 413 || /does not exist|model_not_found|decommissioned|unknown_url/i.test(errBody))) continue;
       throw new Error('Groq erreur ' + resp.status + (errBody ? ' : ' + errBody.substring(0,200) : ''));
     }
     if (!resp.ok) {
@@ -13207,7 +13193,7 @@ async function echAnalyzeWithAI(aiFiles, groqKey, setAiLog, setAiError, setAiLoa
       throw new Error('Groq erreur ' + resp.status + (errBody2 ? ' : ' + errBody2.substring(0,200) : ''));
     }
     var data = await resp.json();
-    var raw = data.choices[0].message.content.trim();
+    var raw = groqText(data);
     var f1 = raw.indexOf('{'), l1 = raw.lastIndexOf('}');
     if (f1 === -1) throw new Error('Pas de JSON dans la reponse');
     var p = JSON.parse(raw.substring(f1, l1 + 1));
@@ -16180,19 +16166,11 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
     const todayStr = new Date().toLocaleDateString("fr-FR",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
     const prompt = "Aujourd'hui c'est " + todayStr + ". Extrais les informations de ce texte et reponds UNIQUEMENT avec un objet JSON (sans markdown, sans backticks) avec ces cles: title, priority (urgente/haute/normale/basse), dueDate (ISO 8601 ou null), notes. Texte: " + JSON.stringify(userText);
     try {
-      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${settings.groqKey}` },
-        body: JSON.stringify({ model: "llama-3.3-70b-versatile", max_tokens: 400, temperature: 0.1,
-          messages: [
-            { role: "system", content: "Reponds uniquement avec du JSON valide, sans markdown." },
-            { role: "user", content: prompt }
-          ] }),
-      });
+      const resp = await groqChat(settings.groqKey, "Reponds uniquement avec du JSON valide, sans markdown.", prompt, 400);
       setAiDebug("📨 HTTP " + resp.status);
       if (!resp.ok) { const err = await resp.json().catch(()=>({})); setAiDebug("❌ Erreur API " + resp.status + " : " + (err?.error?.message||"")); setAiLoading(false); return; }
       const data = await resp.json();
-      const raw = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim() || "";
+      const raw = groqText(data);
       setAiDebug("✅ Groq OK : " + raw.substring(0,120));
       let parsed = {};
       try { parsed = JSON.parse(raw.replace(/^```[a-z]*/i,"").replace(/```/g,"").trim()); } catch(e) { setAiDebug("⚠️ JSON.parse échoué sur: " + raw.substring(0,80)); }
@@ -18845,23 +18823,13 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
     var todayStr = new Date().toISOString().split("T")[0];
     var promptText = "Aujourd'hui c'est " + todayStr + ". Tu reçois le contenu brut d'un email Outlook (peut contenir des en-têtes MIME comme Received:, X-MS-*, Authentication-Results:, Content-Type:, ou du texte mal formaté extrait d'un .msg binaire). IGNORE TOTALEMENT les en-têtes techniques. Identifie l'action à faire et extrais :\n- title : titre court de la tâche en français (action à accomplir, à l'impératif si possible)\n- responsable : nom de l'expéditeur (sans son adresse email)\n- dueDate : YYYY-MM-DD si une échéance est mentionnée, sinon \"\"\n- priority : urgente|haute|normale|basse selon le ton et la nature\n- category : si l'email correspond à un domaine métier identifiable (Crédit clients, Trésorerie, Recouvrement, Administratif, Equipe), retourne ce nom EXACT. Sinon \"\".\n- notes : résumé en 2-3 phrases du contexte essentiel et de ce qu'il faut faire\n- bodyExtract : le contenu réellement utile du corps de l'email (sans aucun en-tête technique), reformaté en français lisible, max 500 caractères. Si tu ne trouves pas de corps lisible, mets \"\".\n- encoursAutorise : montant de l'encours autorisé en € (nombre uniquement, ex 200000), sinon \"\".\n- encoursActuel : montant de l'encours actuel ou PIC d'encours en € (nombre uniquement), sinon \"\".\n- depassement : montant du dépassement d'encours en € (nombre uniquement), sinon \"\". Calcule encoursActuel - encoursAutorise si les deux sont présents.\n- retard : montant du retard de paiement en € (nombre uniquement), sinon \"\".\n\nRÈGLE SPÉCIALE (priorité maximale, applique si pattern reconnu) :\nSi l'expéditeur contient 'BAL_G2A' ET le contenu contient 'ALERTE' :\n  - title doit être au format strict : '[JJ/MM/AA] Alerte encours / <code_client>'\n    où JJ/MM/AA = date d'envoi (en-tête Date: ou Received: au format JJ/MM/AA, ex 22/05/26)\n    et <code_client> = code au format C_xxxx (ex C_0504) ou numérique présent dans le sujet entre 'ALERTE -' et '- Commande'\n  - category = 'Crédit clients'\n  - priority = 'normale'\n  - Cherche dans le texte les montants : PIC d'encours, encours autorisé, retard de paiement (formats type '300 k€', '200 K€', '27 000 €', etc.)\n\nRéponds UNIQUEMENT avec un JSON valide sans markdown ni backticks.\n\nEmail:\n" + JSON.stringify(contentForAI);
     try {
-      var resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + settings.groqKey },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile", max_tokens: 800, temperature: 0.1,
-          messages: [
-            { role: "system", content: "Tu réponds uniquement avec du JSON valide, sans markdown." },
-            { role: "user", content: promptText }
-          ]
-        })
-      });
+      var resp = await groqChat(settings.groqKey, "Tu réponds uniquement avec du JSON valide, sans markdown.", promptText, 800);
       if (!resp.ok) {
-        if (resp.status === 413) throw new Error("HTTP 413 — Le contenu est trop volumineux pour Groq. Cliquez sur 'Créer la tâche' (sans IA) pour utiliser le parsing local à la place.");
+        if (resp.status === 413) throw new Error("HTTP 413 — Le contenu est trop volumineux pour l'IA. Cliquez sur 'Créer la tâche' (sans IA) pour utiliser le parsing local à la place.");
         throw new Error("HTTP " + resp.status);
       }
       var data = await resp.json();
-      var raw = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      var raw = groqText(data);
       var parsed = JSON.parse(raw.replace(/^```[a-z]*/i,"").replace(/```/g,"").trim());
       var p = parseLocal(content);
       // Application des règles métier (override Groq si pattern reconnu)
@@ -19601,7 +19569,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.697{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.698{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
