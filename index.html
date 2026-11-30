@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v709-1796131800"/>
+  <meta name="app-version" content="v710-1796135400"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3719,7 +3719,10 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
           title={task.inMyDay ? "Retirer de Ma journée" : "Ajouter à Ma journée"}
           style={{ border: "none", background: "none", cursor: "pointer", fontSize: 10, padding: 0, width: 16, flexShrink: 0, lineHeight: 1, textAlign: "center", color: task.inMyDay ? "#E67E22" : "#D0D0D0", transition: "color 0.15s" }}>☀</button>
         <span style={{ fontSize: 10, fontWeight: 500, color: task.completed ? "#AAA" : "#2C3E50", textDecoration: task.completed ? "line-through" : "none", fontFamily: "'Lora',serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: colWidths.title, flexShrink: 0 }}>{task.title}</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 3, minWidth: 44, flexShrink: 0 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 3, minWidth: 90, flexShrink: 0 }}>
+          <span style={{ width: 13, textAlign: "center" }}>{parseRec(task.recurrence).type !== "none" ? <span title={recLabel(task.recurrence) || ""} style={{ fontSize: 10, opacity: 0.5 }}>🔄</span> : ""}</span>
+          <span style={{ width: 13, textAlign: "center" }}>{task.totalTime > 0 ? <span title={`Temps : ${fmtTime(task.totalTime)}`} style={{ fontSize: 10, color: "#102A63", fontFamily: "'Lora',serif", opacity: 0.6 }}>⏱</span> : ""}</span>
+          <span style={{ width: 13, textAlign: "center" }}>{task.reminder && task.reminder !== "none" ? <span style={{ fontSize: 10, opacity: 0.4 }}>🔔</span> : ""}</span>
           {totalSubs > 0 && <span style={{ fontSize: 10, color: "#BBB", fontFamily: "'Lora',serif" }}>{doneSubs}/{totalSubs}✓</span>}
           <button onClick={(e) => { e.stopPropagation(); onEdit({ ...task, subtasks: [...(task.subtasks || []), { id: uid(), title: "", completed: false }] }); }}
             title="Ajouter une sous-tâche"
@@ -3754,11 +3757,6 @@ function TaskCard({ task, num, onDelete, onToggle, onEdit, onSaveComment, onPin,
         />
         <LabelCell task={task} onSaveComment={onSaveComment} settings={settings} width={colWidths.labels || 90} />
         <ResponsableCell task={task} width={colWidths.responsable || 110} />
-        <span style={{ display: "flex", gap: 2, flexShrink: 0 }}>
-          <span style={{ width: 14, textAlign: "center" }}>{parseRec(task.recurrence).type !== "none" ? <span title={recLabel(task.recurrence) || ""} style={{ fontSize: 10, opacity: 0.5 }}>🔄</span> : ""}</span>
-          <span style={{ width: 14, textAlign: "center" }}>{task.totalTime > 0 ? <span title={`Temps : ${fmtTime(task.totalTime)}`} style={{ fontSize: 10, color: "#102A63", fontFamily: "'Lora',serif", opacity: 0.6 }}>⏱</span> : ""}</span>
-          <span style={{ width: 14, textAlign: "center" }}>{task.reminder && task.reminder !== "none" ? <span style={{ fontSize: 10, opacity: 0.4 }}>🔔</span> : ""}</span>
-        </span>
         <span style={{ width: colWidths.created, flexShrink: 0, whiteSpace: "nowrap", textAlign: "right", fontSize: 10, color: "#BDC3C7", fontFamily: "'Lora',serif" }}>{task.createdAt ? `+ ${fmtDate(task.createdAt.split("T")[0])}` : ""}</span>
         <span style={{ width: 16, flexShrink: 0 }} />
         {task.dueDate ? <span style={{ fontSize: 10, color: dc[ds], fontFamily: "'Lora',serif", flexShrink: 0, whiteSpace: "nowrap", width: colWidths.due, textAlign: "right" }}>{ds === "overdue" ? "⚠" : ds === "today" ? "●" : "○"} {fmtDate(task.dueDate)}</span> : <span style={{ width: colWidths.due, flexShrink: 0 }} />}
@@ -16322,17 +16320,12 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
           <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", minWidth: 12 }}>P</span>
           <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", width: 16, flexShrink: 0, textAlign: "center" }}>☀</span>
           <ColHeader label="TÂCHE" col="title" />
-          <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", minWidth: 44 }}>ST</span>
+          <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", minWidth: 90 }}>ST</span>
           <ColHeader label="STATUT" col="status" />
           <ColHeader label="CATÉGORIE" col="category" />
           <ColHeader label="TYPE" col="type" />
           <ColHeader label="ÉTIQUETTES" col="labels" />
           <ColHeader label="CONTACT" col="responsable" />
-          <span style={{ display: "flex", gap: 2, flexShrink: 0 }}>
-            <span style={{ width: 14 }} />
-            <span style={{ width: 14 }} />
-            <span style={{ width: 14 }} />
-          </span>
           <ColHeader label="CRÉATION" col="created" extra={{ textAlign: "right" }} />
           <span style={{ width: 16, flexShrink: 0 }} />
           <ColHeader label="ÉCHÉANCE" col="due" extra={{ textAlign: "right" }} />
@@ -16355,19 +16348,25 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
             if (sortCol) return sortedList.map((t, i) => <TaskCard key={t.id} task={t} num={i + 1} onDelete={onDelete} onToggle={onToggle} onEdit={onEdit} onSaveComment={onSaveComment} onPin={onPin} colWidths={colWidths} settings={settings} />);
             const remaining = new Set(sortedList.map(t => t.id));
             const take = pred => { const out = []; sortedList.forEach(t => { if (remaining.has(t.id) && pred(t)) { out.push(t); remaining.delete(t.id); } }); return out; };
-            // Ordre de calcul = ordre de priorité (le dernier, "quick", capte tout le reste).
-            const lPinned = take(t => t.pinned);
-            const lLong   = take(t => ["Analyse", "Réunion"].includes(t.type));
-            const lSuivi  = take(t => t.type === "Suivi");
-            const lReport = take(t => t.type === "Reporting");
-            const lQuick  = take(() => true);
-            // Ordre d'affichage voulu : Épinglées, Rapides, Analyses & réunions, Suivis, Reporting.
+            // Ordre d'affichage voulu : Épinglées, Suivi, Tâches rapides, Tâches,
+            // Analyse, Réunions, Reporting, Autres (catch-all, types personnalisés).
+            const lPinned  = take(t => t.pinned);
+            const lSuivi   = take(t => t.type === "Suivi");
+            const lQuick   = take(t => t.type === "Tâche rapide");
+            const lTask    = take(t => t.type === "Tâche" || !t.type);
+            const lAnalyse = take(t => t.type === "Analyse");
+            const lMeeting = take(t => t.type === "Réunion");
+            const lReport  = take(t => t.type === "Reporting");
+            const lOther   = take(() => true);
             const TYPE_BLOCKS = [
-              { key: "pinned", icon: "📌", label: "Épinglées",           list: lPinned },
-              { key: "quick",  icon: "⚡",  label: "Tâches rapides",      list: lQuick },
-              { key: "long",   icon: "◎",  label: "Analyses & réunions", list: lLong },
-              { key: "suivi",  icon: "◈",  label: "Suivis",              list: lSuivi },
-              { key: "report", icon: "≡",  label: "Reporting",           list: lReport },
+              { key: "pinned",  icon: "📌", label: "Épinglées",     list: lPinned },
+              { key: "suivi",   icon: "◈",  label: "Suivi",         list: lSuivi },
+              { key: "quick",   icon: "⚡",  label: "Tâches rapides", list: lQuick },
+              { key: "task",    icon: "✓",  label: "Tâches",        list: lTask },
+              { key: "analyse", icon: "◎",  label: "Analyse",       list: lAnalyse },
+              { key: "meeting", icon: "◷",  label: "Réunions",      list: lMeeting },
+              { key: "report",  icon: "≡",  label: "Reporting",     list: lReport },
+              { key: "other",   icon: "●",  label: "Autres",        list: lOther },
             ];
             const blocks = TYPE_BLOCKS.filter(b => b.list.length > 0);
             const result = [];
@@ -19635,7 +19634,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.709{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.710{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
