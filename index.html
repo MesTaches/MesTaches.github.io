@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v718-1796238000"/>
+  <meta name="app-version" content="v719-1796241600"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16158,8 +16158,10 @@ function RCFModal({ ligne, onSave, onClose }) {
 /* ─── TASKS VIEW ─── */
 const DEFAULT_COL_WIDTHS = { title: 220, status: 72, category: 90, type: 72, created: 82, due: 82, responsable: 90, labels: 90 };
 
-function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, onPin, fullscreen, onToggleFullscreen, settings, onSaveSettings }) {
+function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, onPin, onUpdate, fullscreen, onToggleFullscreen, settings, onSaveSettings }) {
   const isMobile = useIsMobile();
+  const [dragId, setDragId] = useState(null);
+  const [dragOverBlock, setDragOverBlock] = useState(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const templatesRef = React.useRef(null);
   React.useEffect(() => {
@@ -16273,13 +16275,29 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
       {col && <ResizeHandle col={col} />}
     </div>
   );
-  const TypeBlockHeader = ({ icon, label, count }) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 7, background: "#102A63", borderRadius: 5, padding: "4px 10px", marginBottom: 4 }}>
+  const TypeBlockHeader = ({ icon, label, count, blockKey, droppable }) => (
+    <div
+      onDragOver={droppable ? (e) => { e.preventDefault(); setDragOverBlock(blockKey); } : undefined}
+      onDragLeave={droppable ? () => setDragOverBlock(p => p === blockKey ? null : p) : undefined}
+      onDrop={droppable ? (e) => { e.preventDefault(); handleBlockDrop(blockKey); } : undefined}
+      style={{ display: "flex", alignItems: "center", gap: 7, background: dragOverBlock === blockKey ? "#1A3A7A" : "#102A63", borderRadius: 5, padding: "4px 10px", marginBottom: 4, border: dragOverBlock === blockKey ? "1px dashed #FCD34D" : "1px solid transparent", transition: "all 0.1s" }}>
       <span style={{ fontSize: 12, color: "white", lineHeight: 1 }}>{icon}</span>
       <span style={{ fontSize: 10, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", letterSpacing: "0.06em" }}>{label.toUpperCase()}</span>
       <span style={{ fontSize: 9, color: "rgba(255,255,255,0.65)", fontFamily: "'DM Mono',monospace" }}>({count})</span>
     </div>
   );
+  const handleBlockDrop = (blockKey) => {
+    setDragOverBlock(null);
+    if (!dragId || !onUpdate) { setDragId(null); return; }
+    const task = tasks.find(t => t.id === dragId);
+    setDragId(null);
+    if (!task) return;
+    if (blockKey === "pinned") { if (!task.pinned) onUpdate({ ...task, pinned: true }); return; }
+    const TYPE_BY_BLOCK = { suivi: "Suivi", quick: "Tâche rapide", task: "Tâche", alerte: "Alerte encours", analyse: "Analyse", meeting: "Réunion", report: "Reporting" };
+    const newType = TYPE_BY_BLOCK[blockKey];
+    if (newType === undefined) return; // "other" : pas de valeur de type unique à assigner
+    if (task.type !== newType) onUpdate({ ...task, type: newType });
+  };
 
   const parseWithAI = async () => {
     const userText = (aiInputRef.current ? aiInputRef.current.value : "").trim();
@@ -16484,8 +16502,16 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
             let n = 0;
             blocks.forEach((b, bi) => {
               if (bi > 0) result.push(<div key={"sp-" + b.key} style={{ height: 14 }} />);
-              result.push(<TypeBlockHeader key={"h-" + b.key} icon={b.icon} label={b.label} count={b.list.length} />);
-              b.list.forEach(t => { n++; result.push(<TaskCard key={t.id} task={t} num={n} onDelete={onDelete} onToggle={onToggle} onEdit={onEdit} onSaveComment={onSaveComment} onPin={onPin} colWidths={colWidths} settings={settings} />); });
+              result.push(<TypeBlockHeader key={"h-" + b.key} icon={b.icon} label={b.label} count={b.list.length} blockKey={b.key} droppable={!!onUpdate && b.key !== "other"} />);
+              b.list.forEach(t => {
+                n++;
+                const card = <TaskCard key={t.id} task={t} num={n} onDelete={onDelete} onToggle={onToggle} onEdit={onEdit} onSaveComment={onSaveComment} onPin={onPin} colWidths={colWidths} settings={settings} />;
+                result.push(onUpdate ? (
+                  <div key={"d-"+t.id} draggable onDragStart={() => setDragId(t.id)} onDragEnd={() => { setDragId(null); setDragOverBlock(null); }} style={{ cursor: "grab", opacity: dragId === t.id ? 0.4 : 1 }}>
+                    {card}
+                  </div>
+                ) : card);
+              });
             });
             return result;
           })()
@@ -19771,7 +19797,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.718{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.719{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
@@ -19833,7 +19859,7 @@ function App() {
       {(view === "tasks" || view === "categorytasks" || view === "cotation" || view === "suiviclient" || view === "recouvrement" || view === "suivi360" || view === "dev" || view === "contentieux" || view === "calendar" || view === "creditbail" || view === "echeancier" || view === "capex" || view === "meetings" || view === "payments") ? (
         <div style={{ width: "100%", flex: 1, display:"flex", flexDirection:"column" }}>
           {view === "tasks" && (
-            <TasksView tasks={tasks} onDelete={delTask} onToggle={togTask} onEdit={openEdit} onAdd={openNew} onSaveComment={saveComment} onPin={onPin} fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(f => !f)} settings={settings} onSaveSettings={saveSettingsFn} />
+            <TasksView tasks={tasks} onDelete={delTask} onToggle={togTask} onEdit={openEdit} onAdd={openNew} onSaveComment={saveComment} onPin={onPin} onUpdate={updTask} fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(f => !f)} settings={settings} onSaveSettings={saveSettingsFn} />
           )}
           {view === "categorytasks" && (
             <CategoryTasksView tasks={tasks} onDelete={delTask} onToggle={togTask} onEdit={openEdit} onAdd={openNew} onSaveComment={saveComment} onPin={onPin} settings={settings} />
