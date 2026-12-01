@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v710-1796135400"/>
+  <meta name="app-version" content="v711-1796212800"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2221,6 +2221,7 @@ const DEFAULT_SETTINGS = {
     { id: "meeting", name: "Réunion",      icon: "◷" },
     { id: "quick",   name: "Tâche rapide", icon: "⚡" },
     { id: "suivi",   name: "Suivi",        icon: "◈" },
+    { id: "alerte",  name: "Alerte encours", icon: "❗" },
   ],
   statuses: [
     { id: "todo",       name: "À faire",    bg: "#F0F0F0", color: "#888888" },
@@ -3246,7 +3247,7 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings }) {
             </select>
             <select value={d.type} onChange={(e) => setD({ ...d, type: e.target.value })} style={{ ...S.input, fontSize: 10, cursor: "pointer", color: d.type ? "#2C3E50" : "#999" }}>
               <option value="">— Type —</option>
-              {(() => { const ORD = ["task","quick","report","meeting","analyse","suivi"]; return [...settings.types].sort((a,b) => { const ia=ORD.indexOf(a.id); const ib=ORD.indexOf(b.id); return (ia<0?99:ia)-(ib<0?99:ib); }); })().map((t) => <option key={t.id} style={{ color: "#2C3E50" }}>{t.name}</option>)}
+              {(() => { const ORD = ["task","quick","report","meeting","analyse","suivi","alerte"]; return [...settings.types].sort((a,b) => { const ia=ORD.indexOf(a.id); const ib=ORD.indexOf(b.id); return (ia<0?99:ia)-(ib<0?99:ib); }); })().map((t) => <option key={t.id} style={{ color: "#2C3E50" }}>{t.name}</option>)}
             </select>
             <select value={d.priority} onChange={(e) => setD({ ...d, priority: e.target.value })} style={{ ...S.input, fontSize: 10, cursor: "pointer" }}>
               <option value="urgente">⊛ P1 — Urgente</option>
@@ -16348,9 +16349,10 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
             if (sortCol) return sortedList.map((t, i) => <TaskCard key={t.id} task={t} num={i + 1} onDelete={onDelete} onToggle={onToggle} onEdit={onEdit} onSaveComment={onSaveComment} onPin={onPin} colWidths={colWidths} settings={settings} />);
             const remaining = new Set(sortedList.map(t => t.id));
             const take = pred => { const out = []; sortedList.forEach(t => { if (remaining.has(t.id) && pred(t)) { out.push(t); remaining.delete(t.id); } }); return out; };
-            // Ordre d'affichage voulu : Épinglées, Suivi, Tâches rapides, Tâches,
-            // Analyse, Réunions, Reporting, Autres (catch-all, types personnalisés).
+            // Ordre d'affichage voulu : Épinglées, Alerte encours, Suivi, Tâches
+            // rapides, Tâches, Analyse, Réunions, Reporting, Autres (catch-all).
             const lPinned  = take(t => t.pinned);
+            const lAlerte  = take(t => t.type === "Alerte encours");
             const lSuivi   = take(t => t.type === "Suivi");
             const lQuick   = take(t => t.type === "Tâche rapide");
             const lTask    = take(t => t.type === "Tâche" || !t.type);
@@ -16359,14 +16361,15 @@ function TasksView({ tasks, onDelete, onToggle, onEdit, onAdd, onSaveComment, on
             const lReport  = take(t => t.type === "Reporting");
             const lOther   = take(() => true);
             const TYPE_BLOCKS = [
-              { key: "pinned",  icon: "📌", label: "Épinglées",     list: lPinned },
-              { key: "suivi",   icon: "◈",  label: "Suivi",         list: lSuivi },
+              { key: "pinned",  icon: "📌", label: "Épinglées",      list: lPinned },
+              { key: "alerte",  icon: "❗",  label: "Alerte encours", list: lAlerte },
+              { key: "suivi",   icon: "◈",  label: "Suivi",          list: lSuivi },
               { key: "quick",   icon: "⚡",  label: "Tâches rapides", list: lQuick },
-              { key: "task",    icon: "✓",  label: "Tâches",        list: lTask },
-              { key: "analyse", icon: "◎",  label: "Analyse",       list: lAnalyse },
-              { key: "meeting", icon: "◷",  label: "Réunions",      list: lMeeting },
-              { key: "report",  icon: "≡",  label: "Reporting",     list: lReport },
-              { key: "other",   icon: "●",  label: "Autres",        list: lOther },
+              { key: "task",    icon: "✓",  label: "Tâches",         list: lTask },
+              { key: "analyse", icon: "◎",  label: "Analyse",        list: lAnalyse },
+              { key: "meeting", icon: "◷",  label: "Réunions",       list: lMeeting },
+              { key: "report",  icon: "≡",  label: "Reporting",      list: lReport },
+              { key: "other",   icon: "●",  label: "Autres",         list: lOther },
             ];
             const blocks = TYPE_BLOCKS.filter(b => b.list.length > 0);
             const result = [];
@@ -18682,6 +18685,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
       parsed.title = "[" + emailDate + "] Alerte encours" + (clientCode ? " / " + clientCode : "");
       parsed.category = "Crédit clients";
       parsed.priority = "normale";
+      parsed.type = "Alerte encours";
     }
     return parsed;
   };
@@ -18873,7 +18877,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
       priority: prefill.priority,
       category: prefill.category,
       notes: headerHtml + bodyHtml,
-      type: "Tâche"
+      type: prefill.type || "Tâche"
     });
   };
 
@@ -18926,7 +18930,7 @@ function EmailCaptureModal({ onCapture, onClose, settings }) {
         priority: parsed.priority || "normale",
         category: parsed.category || "",
         notes: notesHtml,
-        type: "Tâche"
+        type: parsed.type || "Tâche"
       });
     } catch(e) {
       setAiError("Erreur IA : " + (e.message||e));
@@ -19634,7 +19638,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.710{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.711{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
