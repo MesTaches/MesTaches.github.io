@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v712-1796216400"/>
+  <meta name="app-version" content="v713-1796220000"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3187,12 +3187,57 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings }) {
     onAddTask({ id: uid(), title: sub.title, category: sub.category || "", type: sub.type || "", dueDate: sub.dueDate || "", priority: sub.priority || "normale", status: "todo", notes: sub.notes || "", completed: false, reminder: "none", recurrence: "none", subtasks: [], createdAt: new Date().toISOString(), totalTime: 0, inMyDay: false });
   };
 
-  const sendMail = () => {
+  const sendMail = async () => {
+    const escHtml = (s) => String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
     const subtasksText = (d.subtasks||[]).length > 0
       ? "\n\nSous-tâches :\n" + d.subtasks.map((s,i) => `  ${i+1}. [${s.completed?"✓":"○"}] ${s.title}`).join("\n")
       : "";
-    const body = encodeURIComponent(`Tâche : ${d.title}\nCatégorie : ${d.category || "-"}\nType : ${d.type || "-"}\nPriorité : ${d.priority}\nStatut : ${(settings.statuses.find(s=>s.id===d.status)||{}).name||d.status}\nÉchéance : ${fmtDate(d.dueDate)}${subtasksText}\n\nNotes :\n${d.notes ? d.notes.replace(/<[^>]+>/g, "") : "-"}`);
-    window.location.href = `mailto:?subject=${encodeURIComponent(d.title)}&body=${body}`;
+    const statusName = (settings.statuses.find(s=>s.id===d.status)||{}).name || d.status;
+    const plain = `Tâche : ${d.title}\nCatégorie : ${d.category || "-"}\nType : ${d.type || "-"}\nPriorité : ${d.priority}\nStatut : ${statusName}\nÉchéance : ${fmtDate(d.dueDate)}${subtasksText}\n\nNotes :\n${d.notes ? d.notes.replace(/<[^>]+>/g, "") : "-"}`;
+
+    // ── Email stylé (bandeaux bleu marine, façon mail de reporting) ──
+    // Les liens mailto: n'acceptent qu'un corps en texte brut (aucun client mail
+    // n'y affiche du HTML) : on copie donc la version mise en forme dans le
+    // presse-papiers (HTML + repli texte), et l'utilisateur la colle (Ctrl+V)
+    // dans le brouillon qui s'ouvre — Outlook conserve alors la mise en forme.
+    const NAVY = "#1F3864", NAVY2 = "#2F5597", ALT = "#F7F9FC", BORDER = "#D0D7E5", FONT = "Aptos,Calibri,Arial,sans-serif";
+    const typeObj2 = settings.types.find(t => t.name === d.type);
+    const sectionHeader = (label) => `<table cellspacing="0" cellpadding="0" border="0" style="width:640px;border-collapse:collapse"><tr style="background:${NAVY2}"><td style="padding:7px 10px;color:#ffffff;font-family:${FONT};font-size:11pt"><b>${label}</b></td></tr></table>`;
+    const fields = [
+      ["Catégorie", escHtml(d.category) || "—"],
+      ["Type", escHtml((typeObj2?.icon ? typeObj2.icon + " " : "") + (d.type || "—"))],
+      ["Priorité", escHtml(PRIORITY_ICONS[d.priority] || d.priority)],
+      ["Statut", escHtml(statusName)],
+      ["Échéance", d.dueDate ? escHtml(fmtDate(d.dueDate)) : "—"],
+    ];
+    const fieldRows = fields.map(([label, value], i) => `<tr style="background:${i % 2 ? ALT : "#ffffff"}">
+      <td style="padding:6px 10px;border-bottom:1px solid ${BORDER};font-family:${FONT};font-size:11pt;color:#666;width:140px"><b>${label}</b></td>
+      <td style="padding:6px 10px;border-bottom:1px solid ${BORDER};font-family:${FONT};font-size:11pt;color:#000">${value}</td>
+    </tr>`).join("");
+    const subRows = (d.subtasks||[]).map((s,i) => `<tr style="background:${i % 2 ? ALT : "#ffffff"}">
+      <td style="padding:6px 10px;border-bottom:1px solid ${BORDER};font-family:${FONT};font-size:11pt;color:#000">${s.completed ? "☑" : "☐"} ${escHtml(s.title)}</td>
+    </tr>`).join("");
+    const html = `<div>
+      <table cellspacing="0" cellpadding="0" border="0" style="width:640px;border-collapse:collapse"><tr style="background:${NAVY}"><td style="padding:12px 16px;color:#ffffff;font-family:${FONT};font-size:13pt"><b>${escHtml(d.title)}</b></td></tr></table>
+      <div style="line-height:10px">&nbsp;</div>
+      ${sectionHeader("Détails")}
+      <table cellspacing="0" cellpadding="0" border="0" style="width:640px;border-collapse:collapse">${fieldRows}</table>
+      ${subRows ? `<div style="line-height:10px">&nbsp;</div>${sectionHeader("Sous-tâches")}<table cellspacing="0" cellpadding="0" border="0" style="width:640px;border-collapse:collapse">${subRows}</table>` : ""}
+      ${d.notes ? `<div style="line-height:10px">&nbsp;</div>${sectionHeader("Notes")}<div style="font-family:${FONT};font-size:11pt;color:#000;padding:8px 10px;border:1px solid ${BORDER};border-top:none">${d.notes}</div>` : ""}
+    </div>`;
+
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([plain], { type: "text/plain" }),
+        }),
+      ]);
+      alert("Mise en forme copiée ! Collez (Ctrl+V) dans le corps du mail qui vient de s'ouvrir.");
+      window.location.href = `mailto:?subject=${encodeURIComponent(d.title)}`;
+    } catch (e) {
+      window.location.href = `mailto:?subject=${encodeURIComponent(d.title)}&body=${encodeURIComponent(plain)}`;
+    }
   };
 
   const statusObj = settings.statuses.find(s => s.id === d.status) || settings.statuses[0];
@@ -19638,7 +19683,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.712{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.713{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
