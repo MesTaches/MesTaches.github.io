@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v719-1796241600"/>
+  <meta name="app-version" content="v721-1796248800"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3200,17 +3200,17 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings, onSaveSettings 
     onAddTask({ id: uid(), title: sub.title, category: sub.category || "", type: sub.type || "", dueDate: sub.dueDate || "", priority: sub.priority || "normale", status: "todo", notes: sub.notes || "", completed: false, reminder: "none", recurrence: "none", subtasks: [], createdAt: new Date().toISOString(), totalTime: 0, inMyDay: false });
   };
 
-  // ── Mail de synthèse + PDF joint ──
-  // mailto: ne peut pas joindre de fichier (limite du standard, aucun client ne
-  // le permet) : on réutilise donc l'export PDF existant de la tâche (bouton 🖨
-  // déjà en place) pour ouvrir la fenêtre d'impression, et on ouvre en parallèle
-  // un brouillon de mail avec un résumé court — l'utilisateur joint le PDF
-  // lui-même (bouton « Enregistrer en PDF » de la fenêtre qui vient de s'ouvrir).
+  // ── Mail (texte brut, 100% automatique) ──
+  // mailto: ne peut transporter qu'un corps en texte brut et ne peut joindre
+  // aucun fichier (limite du standard, aucun client mail n'y échappe) : pas de
+  // manipulation possible côté utilisateur pour contourner ça sans quitter ce
+  // standard (cf. discussion du 01/12/2026 — on a choisi la simplicité).
   const sendMail = () => {
-    exportSingleTaskPDF(d, settings);
-    const notesPlain = d.notes ? d.notes.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";
-    const synthese = notesPlain ? (notesPlain.length > 200 ? notesPlain.slice(0, 200) + "…" : notesPlain) : "";
-    const body = `Bonjour,\n\nTâche : ${d.title}${d.dueDate ? `\nÉchéance : ${fmtDate(d.dueDate)}` : ""}${synthese ? `\n\n${synthese}` : ""}\n\nLe détail complet est dans le PDF joint (à attacher depuis la fenêtre d'impression qui vient de s'ouvrir, bouton « Enregistrer en PDF »).\n\nCordialement,`;
+    const subtasksText = (d.subtasks||[]).length > 0
+      ? "\n\nSous-tâches :\n" + d.subtasks.map((s,i) => `  ${i+1}. [${s.completed?"✓":"○"}] ${s.title}`).join("\n")
+      : "";
+    const statusName = (settings.statuses.find(s=>s.id===d.status)||{}).name || d.status;
+    const body = `Tâche : ${d.title}\nCatégorie : ${d.category || "-"}\nType : ${d.type || "-"}\nPriorité : ${d.priority}\nStatut : ${statusName}\nÉchéance : ${fmtDate(d.dueDate)}${subtasksText}\n\nNotes :\n${d.notes ? d.notes.replace(/<[^>]+>/g, "") : "-"}`;
     window.location.href = `mailto:?subject=${encodeURIComponent(d.title)}&body=${encodeURIComponent(body)}`;
   };
 
@@ -3234,16 +3234,16 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings, onSaveSettings 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", zIndex: 1000, display: "flex", alignItems: "stretch", justifyContent: "flex-end", backdropFilter: "blur(4px)" }} onMouseDown={(e) => { if (e.target === e.currentTarget) e.currentTarget._mdOutside = true; }}
       onMouseUp={(e) => { if (e.target === e.currentTarget && e.currentTarget._mdOutside) { e.currentTarget._mdOutside = false; onClose(); } }}>
-      <div style={{ background: "white", width: "min(580px,97vw)", height: "100vh", display: "flex", flexDirection: "column", boxShadow: "-8px 0 40px rgba(0,0,0,0.2)" }}>
+      <div style={{ background: "white", width: "min(680px,97vw)", height: "100vh", display: "flex", flexDirection: "column", boxShadow: "-8px 0 40px rgba(0,0,0,0.2)" }}>
         {/* Header bleu */}
         <div style={{ background: "#102A63", padding: "14px 20px", borderBottom: "3px solid " + catAccent, flexShrink: 0 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 9, color: "rgba(255,255,255,0.5)", fontFamily: "'DM Mono',monospace", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 3 }}>{isNew ? "Nouvelle tâche" : (d.category || "Tâche")}</div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 380 }}>{isNew ? "Renseignez le titre…" : (d.title || "Sans titre")}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "white", fontFamily: "'Lora',serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{isNew ? "Renseignez le titre…" : (d.title || "Sans titre")}</div>
               {!isNew && d.dueDate && <div style={{ fontSize: 9, color: d.dueDate < new Date().toISOString().split("T")[0] ? "#FCA5A5" : "rgba(255,255,255,0.6)", fontFamily: "'DM Mono',monospace", marginTop: 4 }}>📅 {d.dueDate.split("-").reverse().join("/")} · {d.priority}</div>}
             </div>
-            <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
+            <div style={{ display: "flex", gap: 5, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
               {!isNew && <button onMouseDown={(e) => { e.preventDefault(); exportSingleTaskPDF(d, settings); }} style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 7, padding: "5px 8px", fontSize: 13, cursor: "pointer", color: "white" }}>🖨</button>}
               {!isNew && <button onClick={() => { window.__pinTask && window.__pinTask(d.id); setD(prev => ({...prev, pinned: !prev.pinned})); }} style={{ background: d.pinned ? "rgba(232,160,32,0.25)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 7, padding: "5px 8px", fontSize: 13, cursor: "pointer", color: d.pinned ? "#FCD34D" : "rgba(255,255,255,0.5)" }}>📌</button>}
               <button onClick={() => setD({ ...d, inMyDay: !d.inMyDay })} style={{ background: d.inMyDay ? "rgba(230,126,34,0.25)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 7, padding: "5px 8px", fontSize: 13, cursor: "pointer", color: d.inMyDay ? "#FCD34D" : "rgba(255,255,255,0.5)" }}>☀</button>
@@ -19797,7 +19797,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.719{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.721{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
