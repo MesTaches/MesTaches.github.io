@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v714-1796223600"/>
+  <meta name="app-version" content="v715-1796227200"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3187,58 +3187,14 @@ function TaskModal({ task, onSave, onClose, onAddTask, settings }) {
     onAddTask({ id: uid(), title: sub.title, category: sub.category || "", type: sub.type || "", dueDate: sub.dueDate || "", priority: sub.priority || "normale", status: "todo", notes: sub.notes || "", completed: false, reminder: "none", recurrence: "none", subtasks: [], createdAt: new Date().toISOString(), totalTime: 0, inMyDay: false });
   };
 
-  const escHtml = (s) => String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-
-  // ── Export PDF de la tâche (bandeaux bleu marine, façon mail de reporting) ──
-  // mailto: ne peut pas joindre de fichier (limite du standard, aucun client ne
-  // le permet) : on ouvre donc une fenêtre imprimable — l'utilisateur choisit
-  // « Enregistrer en PDF » dans la boîte d'impression, puis joint lui-même le
-  // fichier au brouillon de mail qui s'ouvre à côté.
-  const exportTaskPdf = () => {
-    const w = window.open("", "_blank", "width=900,height=700");
-    if (!w) { alert("Le bloqueur de pop-up empêche l'export. Autorisez les pop-ups pour ce site."); return; }
-    const statusName = (settings.statuses.find(s=>s.id===d.status)||{}).name || d.status;
-    const typeObj2 = settings.types.find(t => t.name === d.type);
-    const NAVY = "#1F3864", NAVY2 = "#2F5597", ALT = "#F7F9FC", BORDER = "#D0D7E5", FONT = "Aptos,Calibri,Arial,sans-serif";
-    const sectionHeader = (label) => `<table cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse"><tr style="background:${NAVY2}"><td style="padding:7px 10px;color:#ffffff;font-family:${FONT};font-size:11pt"><b>${label}</b></td></tr></table>`;
-    const fields = [
-      ["Catégorie", escHtml(d.category) || "—"],
-      ["Type", escHtml((typeObj2?.icon ? typeObj2.icon + " " : "") + (d.type || "—"))],
-      ["Priorité", escHtml(PRIORITY_ICONS[d.priority] || d.priority)],
-      ["Statut", escHtml(statusName)],
-      ["Échéance", d.dueDate ? escHtml(fmtDate(d.dueDate)) : "—"],
-    ];
-    const fieldRows = fields.map(([label, value], i) => `<tr style="background:${i % 2 ? ALT : "#ffffff"}">
-      <td style="padding:6px 10px;border-bottom:1px solid ${BORDER};font-family:${FONT};font-size:11pt;color:#666;width:140px"><b>${label}</b></td>
-      <td style="padding:6px 10px;border-bottom:1px solid ${BORDER};font-family:${FONT};font-size:11pt;color:#000">${value}</td>
-    </tr>`).join("");
-    const subRows = (d.subtasks||[]).map((s,i) => `<tr style="background:${i % 2 ? ALT : "#ffffff"}">
-      <td style="padding:6px 10px;border-bottom:1px solid ${BORDER};font-family:${FONT};font-size:11pt;color:#000">${s.completed ? "☑" : "☐"} ${escHtml(s.title)}</td>
-    </tr>`).join("");
-    const dateStr = new Date().toLocaleDateString("fr-FR", { day:"2-digit", month:"long", year:"numeric" });
-    const safeTitle = escHtml(d.title);
-    const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"/><title>'+safeTitle+'</title>'
-      + '<style>@page{margin:16mm 15mm;size:A4} *{box-sizing:border-box} body{font-family:'+FONT+';margin:0;padding:0 20px 20px}'
-      + '.noprint{position:fixed;top:10px;right:10px} .noprint button{background:'+NAVY+';color:#fff;border:none;padding:8px 18px;border-radius:6px;cursor:pointer;font-family:'+FONT+';font-size:12px;font-weight:700}'
-      + '@media print{.noprint{display:none}} .gen{font-size:10px;color:#AAA;text-align:right;margin-bottom:8px}</style></head><body>'
-      + '<div class="noprint"><button onclick="window.print()">🖨 Imprimer / PDF</button></div>'
-      + '<div class="gen">Généré le '+dateStr+' — MesTaches</div>'
-      + '<table cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse"><tr style="background:'+NAVY+'"><td style="padding:12px 16px;color:#ffffff;font-family:'+FONT+';font-size:14pt"><b>'+safeTitle+'</b></td></tr></table>'
-      + '<div style="line-height:10px">&nbsp;</div>'
-      + sectionHeader("Détails")
-      + '<table cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse">'+fieldRows+'</table>'
-      + (subRows ? '<div style="line-height:10px">&nbsp;</div>'+sectionHeader("Sous-tâches")+'<table cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse">'+subRows+'</table>' : "")
-      + (d.notes ? '<div style="line-height:10px">&nbsp;</div>'+sectionHeader("Notes")+'<div style="font-family:'+FONT+';font-size:11pt;color:#000;padding:8px 10px;border:1px solid '+BORDER+';border-top:none">'+d.notes+'</div>' : "")
-      + '</body></html>';
-    w.document.open(); w.document.write(html); w.document.close();
-    setTimeout(() => { try { w.focus(); w.print(); } catch(e){} }, 500);
-  };
-
   // ── Mail de synthèse + PDF joint ──
-  // Le corps du mail ne reprend qu'un résumé court ; le détail complet est
-  // dans le PDF (généré juste à côté) que l'utilisateur joint lui-même.
+  // mailto: ne peut pas joindre de fichier (limite du standard, aucun client ne
+  // le permet) : on réutilise donc l'export PDF existant de la tâche (bouton 🖨
+  // déjà en place) pour ouvrir la fenêtre d'impression, et on ouvre en parallèle
+  // un brouillon de mail avec un résumé court — l'utilisateur joint le PDF
+  // lui-même (bouton « Enregistrer en PDF » de la fenêtre qui vient de s'ouvrir).
   const sendMail = () => {
-    exportTaskPdf();
+    exportSingleTaskPDF(d, settings);
     const notesPlain = d.notes ? d.notes.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";
     const synthese = notesPlain ? (notesPlain.length > 200 ? notesPlain.slice(0, 200) + "…" : notesPlain) : "";
     const body = `Bonjour,\n\nTâche : ${d.title}${d.dueDate ? `\nÉchéance : ${fmtDate(d.dueDate)}` : ""}${synthese ? `\n\n${synthese}` : ""}\n\nLe détail complet est dans le PDF joint (à attacher depuis la fenêtre d'impression qui vient de s'ouvrir, bouton « Enregistrer en PDF »).\n\nCordialement,`;
@@ -19688,7 +19644,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.714{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.715{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
