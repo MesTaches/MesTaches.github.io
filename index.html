@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v723-1796428800"/>
+  <meta name="app-version" content="v724-1796432400"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18415,7 +18415,7 @@ function PaymentsView({ settings }) {
   const [sortField, setSortField] = React.useState("estimatedDate");
   const [sortAsc, setSortAsc] = React.useState(true);
   const PAY_COL_WIDTHS_KEY = "taskmanager_payments_colwidths_v1";
-  const DEFAULT_PAY_COL_WIDTHS = { priority: 118, supplier: 230, account: 90, requestDate: 96, requester: 110, estimatedDate: 112, amount: 130, status: 108, note: 220 };
+  const DEFAULT_PAY_COL_WIDTHS = { priority: 118, supplier: 230, account: 90, requestDate: 96, requester: 110, estimatedDate: 112, amount: 130, status: 108, note: 380 };
   const [colWidths, setColWidths] = React.useState(() => {
     try { const s = localStorage.getItem(PAY_COL_WIDTHS_KEY); return s ? { ...DEFAULT_PAY_COL_WIDTHS, ...JSON.parse(s) } : DEFAULT_PAY_COL_WIDTHS; }
     catch { return DEFAULT_PAY_COL_WIDTHS; }
@@ -18637,7 +18637,8 @@ function PaymentsView({ settings }) {
               <div />
             </div>
 
-            {/* Lignes */}
+            {/* Lignes (hauteur limitée, défilement interne pour garder la note globale visible) */}
+            <div style={{ maxHeight: 420, overflowY: "auto" }}>
             {filtered.length === 0 ? (
               <div style={{ padding: "28px", textAlign: "center", color: "#CCC", fontSize: 11, fontFamily: "'Lora',serif" }}>Aucun paiement</div>
             ) : filtered.map((p, i) => {
@@ -18691,6 +18692,7 @@ function PaymentsView({ settings }) {
                 </div>
               );
             })}
+            </div>
 
             {filtered.length > 0 && (
               <div style={{ display: "grid", gridTemplateColumns: gridTemplate, minWidth: tableMinWidth, boxSizing: "border-box", padding: "6px 0", background: "#F8F9FB", borderTop: "2px solid #ECEAE5" }}>
@@ -19815,7 +19817,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.723{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.724{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
