@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v722-1796425200"/>
+  <meta name="app-version" content="v723-1796428800"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18415,7 +18415,7 @@ function PaymentsView({ settings }) {
   const [sortField, setSortField] = React.useState("estimatedDate");
   const [sortAsc, setSortAsc] = React.useState(true);
   const PAY_COL_WIDTHS_KEY = "taskmanager_payments_colwidths_v1";
-  const DEFAULT_PAY_COL_WIDTHS = { priority: 118, supplier: 230, account: 90, requestDate: 96, requester: 110, estimatedDate: 112, amount: 130, status: 108 };
+  const DEFAULT_PAY_COL_WIDTHS = { priority: 118, supplier: 230, account: 90, requestDate: 96, requester: 110, estimatedDate: 112, amount: 130, status: 108, note: 220 };
   const [colWidths, setColWidths] = React.useState(() => {
     try { const s = localStorage.getItem(PAY_COL_WIDTHS_KEY); return s ? { ...DEFAULT_PAY_COL_WIDTHS, ...JSON.parse(s) } : DEFAULT_PAY_COL_WIDTHS; }
     catch { return DEFAULT_PAY_COL_WIDTHS; }
@@ -18511,10 +18511,11 @@ function PaymentsView({ settings }) {
     { id: "estimatedDate", label: "PAIEMENT EST." },
     { id: "amount",        label: "MONTANT" },
     { id: "status",        label: "STATUT" },
+    { id: "note",          label: "NOTE" },
   ];
 
   // Colonnes redimensionnables (façon tableur) : largeurs pilotées par colWidths, table scrollable horizontalement.
-  // Ordre : checkbox · PRIORITÉ · FOURNISSEUR · COMPTE · DATE DEM · DEMANDEUR · PAIEMENT EST · MONTANT · STATUT · actions
+  // Ordre : checkbox · PRIORITÉ · FOURNISSEUR · COMPTE · DATE DEM · DEMANDEUR · PAIEMENT EST · MONTANT · STATUT · NOTE · actions
   const gridTemplate = "34px " + colDef.map(c => (colWidths[c.id] || 120) + "px").join(" ") + " 36px";
   const tableMinWidth = 34 + 36 + colDef.reduce((s, c) => s + (colWidths[c.id] || 120), 0);
 
@@ -18580,9 +18581,8 @@ function PaymentsView({ settings }) {
           </div>
         </div>
 
-        {/* ── Tableau principal + note globale ── */}
-        <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: isMobile ? "wrap" : "nowrap" }}>
-        <div style={{ flex: 1, minWidth: 0, background: "white", borderRadius: 16, border: "1px solid #ECEAE5", overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
+        {/* ── Tableau principal ── */}
+        <div style={{ minWidth: 0, background: "white", borderRadius: 16, border: "1px solid #ECEAE5", overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
           {/* Filtres */}
           <div style={{ padding: "8px 12px", borderBottom: "1px solid #F0F0F0", display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
             <span style={{ fontSize: 9, color: "#AAA", fontFamily: "'Lora',serif", marginRight: 3 }}>FILTRER :</span>
@@ -18676,12 +18676,13 @@ function PaymentsView({ settings }) {
                   </div>
                   <div style={{ fontSize: 12, fontFamily: _FL, color: "#2C3E50", fontWeight: 600, textAlign: "right", padding: "0 8px", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", height: "100%", display: "flex", alignItems: "center", justifyContent: "flex-end", borderRight: cellBorderRight, boxSizing: "border-box" }}>{fmtEuro(p.amount)}</div>
                   <div style={{ padding: "0 8px", height: "100%", display: "flex", alignItems: "center", borderRight: cellBorderRight, boxSizing: "border-box" }}><span style={{ fontSize: 9, fontWeight: 700, background: st.bg, color: st.color, borderRadius: 20, padding: "2px 6px", fontFamily: "'Lora',serif", whiteSpace: "nowrap" }}>{st.icon} {st.label}</span></div>
+                  {/* Note (aperçu, clic pour éditer) */}
+                  <div onClick={(e) => { e.stopPropagation(); setNoteModal(p); }}
+                    title={p.notes ? "Voir/modifier la note" : "Ajouter une note"}
+                    style={{ fontSize: 11, fontFamily: "'Lora',serif", fontStyle: p.notes ? "normal" : "italic", color: p.notes ? "#555" : "#CCC", padding: "0 8px", height: "100%", display: "flex", alignItems: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", borderRight: cellBorderRight, boxSizing: "border-box", cursor: "pointer" }}>
+                    {p.notes ? p.notes.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "+ Ajouter une note"}
+                  </div>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 3 }}>
-                    <button onClick={(e) => { e.stopPropagation(); setNoteModal(p); }}
-                      title={p.notes ? "Voir/modifier la note" : "Ajouter une note"}
-                      style={{ border: "none", background: "none", cursor: "pointer", fontSize: 12, opacity: p.notes ? 1 : 0.3, padding: 0 }}
-                      onMouseEnter={e => e.currentTarget.style.opacity = "1"}
-                      onMouseLeave={e => e.currentTarget.style.opacity = p.notes ? "1" : "0.3"}>📝</button>
                     <button onClick={(e) => { e.stopPropagation(); delPayment(p.id); }}
                       style={{ border: "none", background: "none", cursor: "pointer", color: "#DDD", fontSize: 13, padding: 0 }}
                       onMouseEnter={e => e.currentTarget.style.color = "#E74C3C"}
@@ -18711,10 +18712,11 @@ function PaymentsView({ settings }) {
         </div>
 
         {/* ── Note globale (non rattachée à une ligne) ── */}
-        <div style={{ width: isMobile ? "100%" : 300, flexShrink: 0, background: "white", borderRadius: 16, border: "1px solid #ECEAE5", boxShadow: "0 2px 8px rgba(0,0,0,0.04)", padding: "12px 14px", display: "flex", flexDirection: "column", alignSelf: "stretch" }}>
+        <div style={{ background: "white", borderRadius: 16, border: "1px solid #ECEAE5", boxShadow: "0 2px 8px rgba(0,0,0,0.04)", padding: "12px 14px" }}>
           <div style={{ fontSize: 10, fontWeight: 700, color: "#102A63", fontFamily: _FL, letterSpacing: "0.06em", marginBottom: 8 }}>NOTES</div>
-          <RichTextArea value={paymentsNote} onChange={savePaymentsNote} placeholder="Notes générales sur les paiements…" rows={14} showAi={!!(settings && settings.groqKey)} groqKey={(settings && settings.groqKey) || ""} />
-        </div>
+          <div style={{ maxHeight: 6 * 22 + 36, overflowY: "auto", borderRadius: 8 }}>
+            <RichTextArea value={paymentsNote} onChange={savePaymentsNote} placeholder="Notes générales sur les paiements…" rows={6} showAi={!!(settings && settings.groqKey)} groqKey={(settings && settings.groqKey) || ""} />
+          </div>
         </div>
       </div>
 
@@ -19813,7 +19815,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.722{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.723{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
