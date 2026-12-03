@@ -5,7 +5,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <meta name="app-version" content="v721-1796248800"/>
+  <meta name="app-version" content="v722-1796425200"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Mes Tâches</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -80,7 +80,7 @@ const _fbApp = firebase.initializeApp({
 const _db = firebase.firestore();
 const _auth = firebase.auth();
 
-const SYNC_KEYS = ["taskmanager_v4", "taskmanager_settings_v1", "taskmanager_meetings_v1", "devtracker_tasks_v1", "devtracker_settings_v1", "contentieux_dossiers_v1", "contentieux_settings_v1", "taskmanager_payments", "taskmanager_cotations", "taskmanager_suiviclient_v1", "taskmanager_suiviclient_notes_v1", "taskmanager_recouvrement_v1", "taskmanager_suivi360_v1"];
+const SYNC_KEYS = ["taskmanager_v4", "taskmanager_settings_v1", "taskmanager_meetings_v1", "devtracker_tasks_v1", "devtracker_settings_v1", "contentieux_dossiers_v1", "contentieux_settings_v1", "taskmanager_payments", "taskmanager_payments_notes_v1", "taskmanager_cotations", "taskmanager_suiviclient_v1", "taskmanager_suiviclient_notes_v1", "taskmanager_recouvrement_v1", "taskmanager_suivi360_v1"];
 let _uid = null;
 let _debounce = {};
 let _reactMounted = false;
@@ -816,7 +816,7 @@ function useIsMobile() {
    APP_DB  —  couche IndexedDB universelle (tous modules)
    ════════════════════════════════════════════════════════ */
 const APP_DB_NAME    = "app_main_db";
-const APP_DB_VERSION = 7;
+const APP_DB_VERSION = 8;
 
 const APP_STORES = [
   "tasks",          // Tâches principales (STORAGE_KEY)
@@ -842,6 +842,7 @@ const APP_STORES = [
   "trash_cotations",
   "trash_reporting",
   "trash_suivi360", // Corbeille Suivi 360° (30 jours), ajouté v6
+  "payments_notes", // Note globale de l'onglet Paiements (ajouté v8)
 ];
 
 const LS_TO_STORE = {
@@ -851,6 +852,7 @@ const LS_TO_STORE = {
   "contentieux_dossiers_v1":     "contentieux",
   "taskmanager_cotations":       "cotations",
   "taskmanager_payments":        "payments",
+  "taskmanager_payments_notes_v1": "payments_notes",
   "taskmanager_reports":         "reports",
   "echeancier_dossiers_v1":      "echeancier",
   "taskmanager_rcf_v1":          "rcf",
@@ -910,6 +912,7 @@ const STORE_TO_SYNC_KEY = {
   "dev":                 "devtracker_tasks_v1",
   "contentieux":         "contentieux_dossiers_v1",
   "payments":            "taskmanager_payments",
+  "payments_notes":      "taskmanager_payments_notes_v1",
   "cotations":           "taskmanager_cotations",
   "suivi_clients":       "taskmanager_suiviclient_v1",
   "suivi_clients_notes": "taskmanager_suiviclient_notes_v1",
@@ -18389,6 +18392,21 @@ function PaymentsView({ settings }) {
     window.addEventListener("idbStoreUpdated", handler);
     return () => window.removeEventListener("idbStoreUpdated", handler);
   }, [reloadPayments]);
+
+  // Note globale (pas rattachée à une ligne) — remplace les anciennes colonnes
+  // Tranche retard / Réunion arb. / Décision arb., désormais inutilisées.
+  const [paymentsNote, setPaymentsNote] = React.useState("");
+  const reloadPaymentsNote = React.useCallback(() => {
+    appDbGet("payments_notes").then(v => { if (typeof v === "string") setPaymentsNote(v); }).catch(() => {});
+  }, []);
+  React.useEffect(() => { reloadPaymentsNote(); }, [reloadPaymentsNote]);
+  React.useEffect(() => {
+    const handler = (e) => { if (e && e.detail && e.detail.key === "taskmanager_payments_notes_v1") reloadPaymentsNote(); };
+    window.addEventListener("idbStoreUpdated", handler);
+    return () => window.removeEventListener("idbStoreUpdated", handler);
+  }, [reloadPaymentsNote]);
+  const savePaymentsNote = (html) => { setPaymentsNote(html); appDbSet("payments_notes", html); };
+
   const [selectedIds, setSelectedIds] = React.useState([]);
   const [bulkStatus, setBulkStatus] = React.useState("");
   const [modal, setModal] = React.useState(null);
@@ -18397,7 +18415,7 @@ function PaymentsView({ settings }) {
   const [sortField, setSortField] = React.useState("estimatedDate");
   const [sortAsc, setSortAsc] = React.useState(true);
   const PAY_COL_WIDTHS_KEY = "taskmanager_payments_colwidths_v1";
-  const DEFAULT_PAY_COL_WIDTHS = { priority: 118, supplier: 230, account: 90, requestDate: 96, requester: 110, estimatedDate: 112, amount: 130, status: 108, tranche: 150, meetingDate: 112, arbitrationDecision: 128 };
+  const DEFAULT_PAY_COL_WIDTHS = { priority: 118, supplier: 230, account: 90, requestDate: 96, requester: 110, estimatedDate: 112, amount: 130, status: 108 };
   const [colWidths, setColWidths] = React.useState(() => {
     try { const s = localStorage.getItem(PAY_COL_WIDTHS_KEY); return s ? { ...DEFAULT_PAY_COL_WIDTHS, ...JSON.parse(s) } : DEFAULT_PAY_COL_WIDTHS; }
     catch { return DEFAULT_PAY_COL_WIDTHS; }
@@ -18493,13 +18511,10 @@ function PaymentsView({ settings }) {
     { id: "estimatedDate", label: "PAIEMENT EST." },
     { id: "amount",        label: "MONTANT" },
     { id: "status",        label: "STATUT" },
-    { id: "tranche",       label: "TRANCHE RETARD" },
-    { id: "meetingDate",         label: "RÉUNION ARB." },
-    { id: "arbitrationDecision", label: "DÉCISION ARB." },
   ];
 
   // Colonnes redimensionnables (façon tableur) : largeurs pilotées par colWidths, table scrollable horizontalement.
-  // Ordre : checkbox · PRIORITÉ · FOURNISSEUR · COMPTE · DATE DEM · DEMANDEUR · PAIEMENT EST · MONTANT · STATUT · RÉUNION ARB. · DÉCISION ARB. · actions
+  // Ordre : checkbox · PRIORITÉ · FOURNISSEUR · COMPTE · DATE DEM · DEMANDEUR · PAIEMENT EST · MONTANT · STATUT · actions
   const gridTemplate = "34px " + colDef.map(c => (colWidths[c.id] || 120) + "px").join(" ") + " 36px";
   const tableMinWidth = 34 + 36 + colDef.reduce((s, c) => s + (colWidths[c.id] || 120), 0);
 
@@ -18565,8 +18580,9 @@ function PaymentsView({ settings }) {
           </div>
         </div>
 
-        {/* ── Tableau principal ── */}
-        <div style={{ minWidth: 0, background: "white", borderRadius: 16, border: "1px solid #ECEAE5", overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
+        {/* ── Tableau principal + note globale ── */}
+        <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: isMobile ? "wrap" : "nowrap" }}>
+        <div style={{ flex: 1, minWidth: 0, background: "white", borderRadius: 16, border: "1px solid #ECEAE5", overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
           {/* Filtres */}
           <div style={{ padding: "8px 12px", borderBottom: "1px solid #F0F0F0", display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
             <span style={{ fontSize: 9, color: "#AAA", fontFamily: "'Lora',serif", marginRight: 3 }}>FILTRER :</span>
@@ -18627,7 +18643,6 @@ function PaymentsView({ settings }) {
             ) : filtered.map((p, i) => {
               const st   = PAYMENT_STATUSES.find(s => s.id === p.status) || PAYMENT_STATUSES[0];
               const prio = PAYMENT_PRIORITIES.find(pr => pr.id === (p.priority || "normal")) || PAYMENT_PRIORITIES[2];
-              const arb  = ARBITRATION_DECISIONS.find(a => a.id === p.arbitrationDecision);
               const urg  = getUrgency(p);
               return (
                 <div key={p.id}
@@ -18661,12 +18676,6 @@ function PaymentsView({ settings }) {
                   </div>
                   <div style={{ fontSize: 12, fontFamily: _FL, color: "#2C3E50", fontWeight: 600, textAlign: "right", padding: "0 8px", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", height: "100%", display: "flex", alignItems: "center", justifyContent: "flex-end", borderRight: cellBorderRight, boxSizing: "border-box" }}>{fmtEuro(p.amount)}</div>
                   <div style={{ padding: "0 8px", height: "100%", display: "flex", alignItems: "center", borderRight: cellBorderRight, boxSizing: "border-box" }}><span style={{ fontSize: 9, fontWeight: 700, background: st.bg, color: st.color, borderRadius: 20, padding: "2px 6px", fontFamily: "'Lora',serif", whiteSpace: "nowrap" }}>{st.icon} {st.label}</span></div>
-                  {/* Tranche retard */}
-                  <div style={{ padding: "0 8px", height: "100%", display: "flex", alignItems: "center", borderRight: cellBorderRight, boxSizing: "border-box" }}>{(() => { const tr = PAYMENT_TRANCHES.find(t => t.id === p.tranche); return tr ? <span style={{ fontSize: 9, fontWeight: 700, background: tr.bg, color: tr.color, borderRadius: 20, padding: "2px 8px", fontFamily: "'Lora',serif", whiteSpace: "nowrap" }}>{tr.label}</span> : <span style={{ fontSize: 11, color: "#DDD", fontFamily: "'Lora',serif" }}>—</span>; })()}</div>
-                  {/* Réunion arbitrage */}
-                  <div style={{ fontSize: 11, fontFamily: "'Lora',serif", color: "#555", padding: "0 8px", height: "100%", display: "flex", alignItems: "center", borderRight: cellBorderRight, boxSizing: "border-box" }}>{p.meetingDate ? p.meetingDate.split("-").reverse().join("/") : "—"}</div>
-                  {/* Décision arbitrage */}
-                  <div style={{ padding: "0 8px", height: "100%", display: "flex", alignItems: "center", borderRight: cellBorderRight, boxSizing: "border-box" }}>{arb ? <span style={{ fontSize: 9, fontWeight: 700, background: arb.bg, color: arb.color, borderRadius: 20, padding: "2px 6px", fontFamily: "'Lora',serif", whiteSpace: "nowrap" }}>{arb.icon} {arb.label}</span> : <span style={{ fontSize: 11, color: "#DDD", fontFamily: "'Lora',serif" }}>—</span>}</div>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 3 }}>
                     <button onClick={(e) => { e.stopPropagation(); setNoteModal(p); }}
                       title={p.notes ? "Voir/modifier la note" : "Ajouter une note"}
@@ -18699,6 +18708,13 @@ function PaymentsView({ settings }) {
               </div>
             )}
           </div>
+        </div>
+
+        {/* ── Note globale (non rattachée à une ligne) ── */}
+        <div style={{ width: isMobile ? "100%" : 300, flexShrink: 0, background: "white", borderRadius: 16, border: "1px solid #ECEAE5", boxShadow: "0 2px 8px rgba(0,0,0,0.04)", padding: "12px 14px", display: "flex", flexDirection: "column", alignSelf: "stretch" }}>
+          <div style={{ fontSize: 10, fontWeight: 700, color: "#102A63", fontFamily: _FL, letterSpacing: "0.06em", marginBottom: 8 }}>NOTES</div>
+          <RichTextArea value={paymentsNote} onChange={savePaymentsNote} placeholder="Notes générales sur les paiements…" rows={14} showAi={!!(settings && settings.groqKey)} groqKey={(settings && settings.groqKey) || ""} />
+        </div>
         </div>
       </div>
 
@@ -19797,7 +19813,7 @@ function App() {
         </>}
         {/* Footer version */}
         <div style={{ marginTop: "auto", padding: "14px 18px", borderTop: "1px solid rgba(255,255,255,0.08)", fontSize: 9, fontFamily: "'DM Mono',monospace", color: "rgba(255,255,255,0.25)", lineHeight: 1.6, flexShrink: 0 }}>
-          v.0.721{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
+          v.0.722{" — "}{new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"})}{" "}{new Date().toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"})}
         </div>
       </div>
 
